@@ -1,6 +1,6 @@
-# Philosophy of Mercurial 2
+# Philosophy of Mercurial
 
-Mercurial 2 was designed to replace the command based paradigm for robot 
+Mercurial was designed to replace the command based paradigm for robot 
 control. I wanted to move away from commands as I felt they had several 
 major design flaws that made it hard to write robot programs well.
 
@@ -27,7 +27,7 @@ a problem, and I had to direct students more than I wished, as it was hard
 to explain why we had to write the commands I knew we needed to model the 
 robot behaviour the way we agreed.
 
-All of these gripes lead me to work on Mercurial 2 with a few goals:
+All of these gripes lead me to work on Mercurial with a few goals:
 1. Improve state management and control flow in commands to make them a more 
    complete sub-language, with variables and functions, etc.
 2. Improve process management so that processes could more easily be started, 
@@ -38,13 +38,16 @@ All of these gripes lead me to work on Mercurial 2 with a few goals:
 
 And I feel that I've generally achieved this.
 
-In Mercurial 2 there are no requirements or mutexes, although they could be 
-added in the future.
+In Mercurial there are no requirements or mutexes. Instead, every piece of state has exactly
+one owner: the process it belongs to. Nobody else can touch it, so nobody needs to ask
+permission to. Even outputs work this way: a motor's port accepts one source at a time, so at
+most one process can ever drive a motor, and you can see which one by reading how your robot
+is wired together.
 
 Each subsystem is modelled as a state machine, not a finite state machine, 
 but a mealy machine, which is a finite state machine with messages. This 
 puts each subsystem in charge of itself. It decides when to switch modes, 
-with the help of messages coming in over channels.
+with the help of the messages that arrive on its ports.
 
 I think this approach makes it much easier to model complex behaviours, and 
 makes it much easier to write maintainable and reusable code and programs 
