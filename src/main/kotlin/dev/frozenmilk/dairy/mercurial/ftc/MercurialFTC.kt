@@ -3,6 +3,8 @@ package dev.frozenmilk.dairy.mercurial.ftc
 import android.content.Context
 import com.qualcomm.ftccommon.FtcEventLoop
 import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl
+import dev.frozenmilk.dairy.mercurial.ftc.log.DashboardBridge
+import dev.frozenmilk.dairy.mercurial.ftc.log.TunableRegistry
 import dev.frozenmilk.dairy.mercurial.processes.Runtime
 import dev.frozenmilk.dairy.mercurial.processes.Scope
 import dev.frozenmilk.sinister.loading.Pinned
@@ -34,10 +36,8 @@ object MercurialFTC {
         get() = _runtime ?: synchronized(this) {
             _runtime ?: Runtime(
                 "mercurial",
-                reporter = { message, error ->
-                    if (error === null) Logger.w(TAG, message)
-                    else Logger.e(TAG, message, error)
-                },
+                // logged, and shown on the driver station when it needs attention
+                reporter = { message, error -> Diagnostics.report(message, error) },
             ).also { _runtime = it }
         }
 
@@ -60,6 +60,7 @@ object MercurialFTC {
 
     private val mainLock = Any()
     private var main: Scope? = null
+    private var mainTunables: TunableRegistry? = null
 
     /**
      * The scope your [UserMain]s build into. Opmode scopes are its children,
@@ -68,8 +69,30 @@ object MercurialFTC {
     @JvmStatic
     val mainScope: Scope
         get() = synchronized(mainLock) {
-            main ?: runtime.root.child("main").also { main = it }
+            main ?: newMain()
         }
+
+    /**
+     * Tunable values, kept until the main scope closes (a reload).
+     */
+    @get:JvmSynthetic
+    internal val tunables: TunableRegistry
+        get() = synchronized(mainLock) {
+            if (main === null) {
+                val _ = newMain()
+            }
+            checkNotNull(mainTunables)
+        }
+
+    // mainLock held
+    private fun newMain(): Scope {
+        val scope = runtime.root.child("main")
+        val tunables = TunableRegistry(DashboardBridge.instance)
+        val _ = scope.onClose { tunables.clear() }
+        main = scope
+        mainTunables = tunables
+        return scope
+    }
 
     /**
      * Closes the main scope (undoing every opmode registration and service it holds),
@@ -82,8 +105,7 @@ object MercurialFTC {
                 val stragglers = old.close(1000L)
                 if (stragglers.isNotEmpty()) Logger.w(TAG, "still alive after closing main: $stragglers")
             }
-            val scope = runtime.root.child("main")
-            main = scope
+            val scope = newMain()
             val helper = Main(scope)
             for (userMain in mains) {
                 try {
@@ -108,6 +130,7 @@ object MercurialFTC {
     private object OnCreateEventLoopHandler : OnCreateEventLoop {
         override fun onCreateEventLoop(context: Context, ftcEventLoop: FtcEventLoop) {
             opModeManager = ftcEventLoop.opModeManager
+            Diagnostics.register()
         }
     }
 
@@ -115,7 +138,11 @@ object MercurialFTC {
     private object OnDestroyHandler : OnDestroy {
         override fun onDestroy(context: Context) {
             opModeManager = null
-            synchronized(mainLock) { main = null }
+            Diagnostics.unregister()
+            synchronized(mainLock) {
+                main = null
+                mainTunables = null
+            }
             val (runtime, hosts) = synchronized(this@MercurialFTC) {
                 val r = _runtime to _hosts
                 _runtime = null

@@ -54,6 +54,7 @@ public class I2cDrivers {
         Tmp102 sensor = new Tmp102(port);
 
         // its readings are a source, like anything else
-        ctx.telemetry().show("temperature", sensor.readings(), t -> String.format("%.1f C", t.celsius));
+        ctx.log().put("temperature", sensor.readings(), t -> t.celsius);
+        ctx.log().driverStation().show("temperature");
     };
 }

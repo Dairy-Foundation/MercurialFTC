@@ -23,12 +23,13 @@ Read these in order. Each chapter has a matching tutorial opmode, in
 1. [Processes and messages](docs/1-processes.md): the model everything else is built on.
 2. [Reactives](docs/2-reactives.md): processes that react to messages. Most of your code.
 3. [State machines](docs/3-state-machines.md): reactives with modes. How subsystems are written.
-4. [Opmodes](docs/4-opmodes.md): registering programs, gamepads, telemetry, and the opmode's life.
+4. [Opmodes](docs/4-opmodes.md): registering programs, gamepads, logging, and the opmode's life.
 5. [Hardware](docs/5-hardware.md): motors, servos and sensors on your hubs.
 6. [Sequential programming](docs/6-sequential-programming.md): fibers, for code that waits, like autos.
 7. [I2C devices and cameras](docs/7-i2c-and-cameras.md): odometry, IMUs, your own I2C drivers, and vision.
 8. [Pedro Pathing](docs/8-pedro.md): Pedro's drivetrains and localizers, and writing your own follower.
 9. [Lifetimes and failures](docs/9-lifetimes-and-failures.md): scopes, what happens when things go wrong, and timing.
+10. [Logging, tunable values and diagnostics](docs/10-logging-and-tunables.md): what you can log and where it goes, FTC Dashboard, values to tune, and warnings about slow code.
 
 Once you've read up to chapter 6, take a look at the example robot, in
 [Kotlin](KotlinExamples/src/main/kotlin/org/firstinspires/ftc/teamcode/examplerobot) or

@@ -159,6 +159,16 @@ class HubLink internal constructor(
     @Volatile
     private var latest: Snapshot? = null
 
+    // the last battery reading, for the SDK's voltage sensors (see CachedVoltageSensor)
+    @Volatile
+    private var latestBattery = Double.NaN
+
+    /**
+     * The battery voltage last read, or NaN before the first read. Safe from any thread.
+     */
+    @JvmSynthetic
+    internal fun battery(): Double = latestBattery
+
     /**
      * The latest snapshot, or null before the first cycle. Safe from any thread.
      */
@@ -220,6 +230,7 @@ class HubLink internal constructor(
         val slow = modules.isNotEmpty() && time.nanos() >= nextSlow
         if (slow) {
             battery = modules[0].getInputVoltage(VoltageUnit.VOLTS)
+            latestBattery = battery
             for (output in outputs) {
                 if (output is Motor && output.readCurrent && wasResponding[output.hub.index]) {
                     currents[output.hub.index][output.number] = output.hub.motors.getMotorCurrent(output.number, CurrentUnit.AMPS)

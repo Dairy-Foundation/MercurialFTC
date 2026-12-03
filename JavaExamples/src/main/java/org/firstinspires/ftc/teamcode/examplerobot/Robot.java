@@ -5,10 +5,12 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
 import dev.frozenmilk.dairy.mercurial.ftc.Hardware;
 import dev.frozenmilk.dairy.mercurial.ftc.OpModeContext;
+import dev.frozenmilk.dairy.mercurial.ftc.log.Log;
 import dev.frozenmilk.dairy.mercurial.ftc.hub.DigitalInput;
 import dev.frozenmilk.dairy.mercurial.ftc.hub.Motor;
 import dev.frozenmilk.dairy.mercurial.ftc.hub.Snapshot;
 import dev.frozenmilk.dairy.mercurial.messaging.SignalSource;
+import dev.frozenmilk.dairy.mercurial.pedro.PedroLogging;
 import dev.frozenmilk.dairy.mercurial.processes.Reactive;
 import dev.frozenmilk.dairy.mercurial.processes.Scope;
 
@@ -51,13 +53,21 @@ public class Robot {
         // the shooter aims using the drivetrain's motion states
         scope.connect(drivetrain.motionStates, shooter.motionStates);
 
-        // telemetry follows sources, and sends what changed every 50 ms
-        ctx.telemetry().show("Drivetrain/Pose", drivetrain.motionStates, state -> state.pose());
-        ctx.telemetry().show("Drivetrain/Mode", drivetrain.getCurrentMode());
-        ctx.telemetry().show("Shooter/Mode", shooter.getCurrentMode());
-        ctx.telemetry().show("Intake/Mode", intake.getCurrentMode());
-        ctx.telemetry().show("Battery", snapshots, s -> String.format("%.2f V", s.battery()));
-        ctx.telemetry().show("Shooter/Current", snapshots, s -> String.format("%.2f A", s.current(shooterMotor)));
+        // a value you can tune from FTC Dashboard while the robot runs, kept between opmodes
+        scope.connect(ctx.tunables().value("Shooter/distanceGain", 0.001).values(), shooter.distanceGain);
+
+        // log what's worth knowing. everything logged goes to the dashboard (where numbers can be
+        // graphed, and poses are drawn on the field), and to any other log backends
+        Log log = ctx.log();
+        log.put("Drivetrain/Pose", drivetrain.motionStates, state -> PedroLogging.pose(state.pose()));
+        log.put("Drivetrain/Mode", drivetrain.getCurrentMode());
+        log.put("Shooter/Mode", shooter.getCurrentMode());
+        log.put("Shooter/Current", snapshots, s -> s.current(shooterMotor));
+        log.put("Intake/Mode", intake.getCurrentMode());
+        log.put("Battery", snapshots, s -> s.battery());
+
+        // the driver station only shows what you choose
+        log.driverStation().show("Drivetrain/Mode", "Shooter/Mode", "Intake/Mode", "Drivetrain/Pose");
 
         // the shooter and intake don't know about the break beam:
         // this links them together from outside

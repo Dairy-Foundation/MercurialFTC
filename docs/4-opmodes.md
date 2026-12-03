@@ -1,7 +1,7 @@
 # Opmodes
 
 This chapter covers how your code becomes opmodes on the driver station, and what an opmode gives
-it: hardware, gamepads, telemetry, and its own state.
+it: hardware, gamepads, logging, and its own state.
 
 The tutorials for this chapter are `Tutorials`, which registers every tutorial, and `OpModes`, in
 [Kotlin](../KotlinExamples/src/main/kotlin/org/firstinspires/ftc/teamcode/tutorials)
@@ -74,7 +74,8 @@ The context a program is given holds:
 
 - `scope`: the opmode's scope, for `connect`, `transform` and spawning fibers.
 - `hardware`: the robot's hardware ([chapter 5](5-hardware.md)).
-- `telemetry`: driver station telemetry.
+- `log`: the opmode's log, for the driver station, FTC Dashboard and other backends.
+- `tunables`: values you can change while the robot runs ([chapter 10](10-logging-and-tunables.md)).
 - `gamepads`: one event per gamepad update, holding both gamepads.
 - `state`: the opmode's state, as a signal: `INIT`, then `LOOP` once start is pressed, then `STOP`.
 - `started`: a promise that completes when start is pressed.
@@ -104,26 +105,35 @@ subsystems then never depend on which driver, button or stick controls them.
 A reactive can also listen to `ctx.gamepads` itself, which is useful for inputs that should work
 during init too. The `OpModes` tutorial does this to react to button combinations.
 
-## Telemetry
+## Logging
 
-Telemetry can be written from any process. You keep a telemetry **item** and set its value when
-it changes:
+Mercurial doesn't have telemetry lines to keep up to date. Instead, processes **log** values,
+and the driver station shows the ones you choose.
 
-```kotlin
-private val elapsed = telemetry.item("elapsed")
-// later, from this process's code
-elapsed.set("12 s")
-```
-
-or have an item follow a source:
+Any process can log a value under a key, from any thread, whenever it has something new:
 
 ```kotlin
-ctx.telemetry.show("count", counter.count)
-ctx.telemetry.show("battery", snapshots) { "%.2f V".format(it.battery) }
+log.put("elapsed", "12 s")
 ```
 
-Mercurial sends whatever has changed to the driver station every 50 ms. An item stays on screen
-until you `remove()` it.
+or have the log follow a source:
+
+```kotlin
+ctx.log.put("count", counter.count)
+ctx.log.put("Battery", snapshots) { it.battery }
+```
+
+Then pick what the driver station shows, in order:
+
+```kotlin
+ctx.log.driverStation.show("elapsed", "count")
+```
+
+Messages (`ctx.log.message("following path 1")`) show under those lines.
+
+Everything logged also goes to FTC Dashboard, if your robot has it, and to any other log
+backends. [Chapter 10](10-logging-and-tunables.md) covers the rest: the types you can log,
+the dashboard and its field, tunable values, and adding backends.
 
 ## The opmode's state
 
@@ -147,7 +157,7 @@ first one, like the robot's last pose. Afterwards, the opmode goes back to its o
 
 Subsystems don't know about each other, so something has to wire them together. The example
 robot does this in a **robot class**: it makes the subsystems, connects their sources to motor
-ports and to each other, and sets up telemetry. Teleops and autos each make a robot, and add their
+ports and to each other, and sets up logging. Teleops and autos each make a robot, and add their
 own bindings or fibers.
 
 You can make several robot classes: one for the full robot, one for testing a single subsystem,

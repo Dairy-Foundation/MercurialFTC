@@ -140,8 +140,8 @@ A reactive can also subscribe to a source itself, without a port:
 listen(state) { current -> ... }
 ```
 
-This is handy when a reactive is given a source when it's made (the telemetry and gamepad
-examples in the next chapters do this). `listen` returns the sink the messages arrive on; pass it
+This is handy when a reactive is given a source when it's made (the match timer and gamepad
+examples in chapter 4 do this). `listen` returns the sink the messages arrive on; pass it
 to `unlisten` to stop. Prefer ports for a subsystem's main inputs: they make the wiring visible
 from outside.
 
@@ -158,16 +158,17 @@ The function runs for every message. Returning `null` drops it, so a transform f
 as maps. A transform of a signal source is a signal source, and of an event source an event
 source.
 
-## Telemetry
+## Logging
 
-Telemetry follows sources too:
+The log follows sources too, and the driver station shows the keys you choose:
 
 ```kotlin
-ctx.telemetry.show("count", counter.count)
-ctx.telemetry.show("last milestone", counter.milestones) { "reached $it" }
+ctx.log.put("count", counter.count)
+ctx.log.put("last milestone", counter.milestones) { it }
+ctx.log.driverStation.show("count", "last milestone")
 ```
 
-Telemetry is covered properly in [chapter 4](4-opmodes.md).
+Logging is covered properly in [chapter 4](4-opmodes.md).
 
 ## Kotlin shorthand
 

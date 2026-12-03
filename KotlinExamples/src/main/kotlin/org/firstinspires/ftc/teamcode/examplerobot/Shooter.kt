@@ -15,6 +15,16 @@ class Shooter : StateMachine("shooter") {
     // the port motion states arrive on. the shooter doesn't know where they come from
     val motionStates: SignalPort<MotionState> = signalPort("motionStates", Port.Need.Optional)
 
+    // how much power to add per inch from the target. it's a port, so the shooter doesn't know
+    // where it comes from: the robot connects a value you can tune from the dashboard
+    val distanceGain: SignalPort<Double> = signalPort("distanceGain", Port.Need.Optional)
+    private var gain = 0.001
+
+    init {
+        // outside any mode, so it's kept up to date whichever mode is current
+        val _ = listen(distanceGain) { gain = it }
+    }
+
     // when you enter the idle mode, turn off the motor
     private val idleMode = mode("idle") {
         publish(power, 0.0)
@@ -32,7 +42,7 @@ class Shooter : StateMachine("shooter") {
             // calculate the power from the position of the robot and the target position
             publish(
                 power,
-                0.1 + 0.001 * hypot(
+                0.1 + gain * hypot(
                     target.x() - motionState.pose().x(),
                     target.y() - motionState.pose().y(),
                 ),

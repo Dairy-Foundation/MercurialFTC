@@ -88,7 +88,8 @@ public class StateMachines {
         ctx.scope().connect(lift.power, motor.port());
 
         // every state machine publishes its current mode
-        ctx.telemetry().show("lift", lift.getCurrentMode());
+        ctx.log().put("lift", lift.getCurrentMode());
+        ctx.log().driverStation().show("lift");
 
         ctx.bindings(gamepads -> {
             GamepadDelta operator = gamepads.two();

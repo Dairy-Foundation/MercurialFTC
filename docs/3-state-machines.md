@@ -100,11 +100,11 @@ before any message is handled.
 Leaving a mode removes every handler it installed and runs its `onExit` actions, so a mode never
 needs to clean up after another.
 
-Every state machine publishes the label of its current mode on `currentMode`, which is handy for
-telemetry:
+Every state machine publishes the label of its current mode on `currentMode`, which is handy to
+log:
 
 ```kotlin
-ctx.telemetry.show("lift", lift.currentMode)
+ctx.log.put("lift", lift.currentMode)
 ```
 
 ## Inputs that outlive a mode

@@ -34,7 +34,7 @@ wants to look now and then.
 
 ```kotlin
 val pinpoint = PinpointAdapter(controlHub, 1, PinpointSettings(/* pod offsets, directions */))
-ctx.telemetry.show("pose", pinpoint.readings) { "%.2f m, %.2f m, %.2f rad".format(it.x, it.y, it.heading) }
+ctx.log.put("Pinpoint/Heading", pinpoint.readings) { it.heading }
 ```
 
 `PinpointAdapter`, `OtosAdapter` and `OctoQuadAdapter` are all **odometry adapters**, so code that

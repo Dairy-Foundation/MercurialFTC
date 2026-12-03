@@ -3,7 +3,7 @@
 </a>
 
 MercurialFTC runs [Mercurial](https://github.com/Dairy-Foundation/Mercurial) on an FTC robot:
-your opmodes, gamepads, telemetry and hardware, as processes that talk to each other with
+your opmodes, gamepads, logging and hardware, as processes that talk to each other with
 messages.
 
 Start with [the introduction](./introduction.md).
@@ -42,3 +42,7 @@ dependencies {
     implementation("com.pedropathing:core:3.0.1")
 }
 ```
+
+Logged values and tunable values also show up on FTC Dashboard when your robot has it: add
+Slothboard (FTC Dashboard with Sloth support, as the examples do) or the original FTC Dashboard
+to your TeamCode as usual. MercurialFTC works without it.

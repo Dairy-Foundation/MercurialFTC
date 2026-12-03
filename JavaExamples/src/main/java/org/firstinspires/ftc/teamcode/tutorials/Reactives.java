@@ -79,9 +79,10 @@ public class Reactives {
         );
         ctx.scope().connect(presses, counter.increments);
 
-        // telemetry follows sources too
-        ctx.telemetry().show("count", counter.count);
-        ctx.telemetry().show("last milestone", counter.milestones, milestone -> "reached " + milestone);
+        // the log follows sources too, and the driver station shows the keys you choose
+        ctx.log().put("count", counter.count);
+        ctx.log().put("last milestone", counter.milestones, milestone -> milestone);
+        ctx.log().driverStation().show("count", "last milestone");
 
         // bindings run for every gamepad update while the opmode is running
         ctx.bindings(gamepads -> {

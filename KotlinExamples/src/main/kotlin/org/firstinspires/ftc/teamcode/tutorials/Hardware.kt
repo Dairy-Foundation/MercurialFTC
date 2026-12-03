@@ -45,7 +45,7 @@ val devices = Program { ctx ->
     val flywheelMotor = hardware.motor(
         "flywheel",
         zeroPowerBehavior = DcMotor.ZeroPowerBehavior.FLOAT,
-        // read its current every slow period, for telemetry
+        // read its current every slow period, to log it
         readCurrent = true,
     )
     val flywheelEncoder = hardware.encoder("flywheel", DcMotorSimple.Direction.REVERSE)
@@ -76,11 +76,14 @@ val devices = Program { ctx ->
     ctx.scope.connect(claw.position, clawServo.port)
     ctx.scope.connect(flywheel.power, flywheelMotor.port)
 
-    ctx.telemetry.show("flywheel velocity", flywheelVelocity)
-    ctx.telemetry.show("flywheel current", snapshots) { "%.2f A".format(it.current(flywheelMotor)) }
-    ctx.telemetry.show("limit", snapshots) { it.get(limit) }
-    ctx.telemetry.show("potentiometer", snapshots) { "%.2f V".format(it.voltage(potentiometer)) }
-    ctx.telemetry.show("battery", snapshots) { "%.2f V".format(it.battery) }
+    // log readings as numbers, so the dashboard can graph them
+    val log = ctx.log
+    log.put("flywheel velocity", flywheelVelocity)
+    log.put("flywheel current", snapshots) { it.current(flywheelMotor) }
+    log.put("limit", snapshots) { it.get(limit) }
+    log.put("potentiometer", snapshots) { it.voltage(potentiometer) }
+    log.put("battery", snapshots) { it.battery }
+    log.driverStation.show("flywheel velocity", "flywheel current", "limit", "potentiometer", "battery")
 
     ctx.bindings { gamepads ->
         val operator = gamepads.two

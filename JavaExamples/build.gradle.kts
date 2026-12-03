@@ -9,6 +9,7 @@ ftc {
     dairy {
         implementation(Sloth("0.3.2"))
         implementation(MercurialFTC(""))
+        implementation(slothboard("0.3.2+0.6.0"))
     }
 }
 

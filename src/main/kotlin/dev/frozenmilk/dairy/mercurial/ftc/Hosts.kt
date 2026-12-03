@@ -14,6 +14,8 @@ import java.util.concurrent.ConcurrentHashMap
  *   the hub's motors and sensors.
  * - One host per camera.
  * - One host for anything that isn't on a USB device.
+ * - One host for logging, so writing to the driver station, the dashboard and other backends
+ *   never delays anything else.
  *
  * Every adapter on a host runs on that host's thread, so each device is only ever touched from one thread.
  */
@@ -24,6 +26,13 @@ class Hosts internal constructor(private val runtime: Runtime) {
     private val cameras = ConcurrentHashMap<String, Host>()
 
     private val otherLazy = lazy { Host("hardware-other", Thread.NORM_PRIORITY + 1, runtime.time, reporter) }
+
+    private val logLazy = lazy { Host("log", Thread.NORM_PRIORITY, runtime.time, reporter) }
+
+    /**
+     * For logging: writing to the driver station, FTC Dashboard and other backends.
+     */
+    val log: Host by logLazy
 
     /**
      * For devices that aren't on a USB device.
@@ -57,5 +66,6 @@ class Hosts internal constructor(private val runtime: Runtime) {
         i2c.values.forEach(Host::shutdown)
         cameras.values.forEach(Host::shutdown)
         if (otherLazy.isInitialized()) other.shutdown()
+        if (logLazy.isInitialized()) log.shutdown()
     }
 }

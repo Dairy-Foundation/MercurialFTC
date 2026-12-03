@@ -15,10 +15,17 @@ public class Shooter extends StateMachine {
     // the port motion states arrive on. the shooter doesn't know where they come from
     public final SignalPort<MotionState> motionStates = signalPort("motionStates", Port.Need.Optional);
 
+    // how much power to add per inch from the target. it's a port, so the shooter doesn't know
+    // where it comes from: the robot connects a value you can tune from the dashboard
+    public final SignalPort<Double> distanceGain = signalPort("distanceGain", Port.Need.Optional);
+    private double gain = 0.001;
+
     private final Mode idleMode;
 
     public Shooter() {
         super("shooter");
+        // outside any mode, so it's kept up to date whichever mode is current
+        listen(distanceGain, value -> gain = value);
         // when you enter the idle mode, turn off the motor
         idleMode = mode("idle", m -> publish(power, 0.0));
     }
@@ -34,7 +41,7 @@ public class Shooter extends StateMachine {
             // runs for every new motion state, while this mode is current
             m.on(motionStates, motionState ->
                 // calculate the power from the position of the robot and the target position
-                publish(power, 0.1 + 0.001 * Math.hypot(
+                publish(power, 0.1 + gain * Math.hypot(
                     target.x() - motionState.pose().x(),
                     target.y() - motionState.pose().y()
                 ))

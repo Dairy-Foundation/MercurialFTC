@@ -1,5 +1,7 @@
 package dev.frozenmilk.dairy.mercurial.ftc
 
+import dev.frozenmilk.dairy.mercurial.ftc.log.Log
+import dev.frozenmilk.dairy.mercurial.ftc.log.Tunables
 import dev.frozenmilk.dairy.mercurial.messaging.EventSource
 import dev.frozenmilk.dairy.mercurial.messaging.Handler
 import dev.frozenmilk.dairy.mercurial.messaging.Promise
@@ -41,8 +43,17 @@ class OpModeContext internal constructor(
     val scope: Scope,
     @get:JvmName("hardware")
     val hardware: Hardware,
-    @get:JvmName("telemetry")
-    val telemetry: Telemetry,
+    /**
+     * The opmode's log: values and messages, for the driver station, FTC Dashboard and any other
+     * backends.
+     */
+    @get:JvmName("log")
+    val log: Log,
+    /**
+     * Values you can change while the robot runs, from FTC Dashboard and any other backends.
+     */
+    @get:JvmName("tunables")
+    val tunables: Tunables,
     /**
      * One event per gamepad update from the driver station, with both gamepads.
      */

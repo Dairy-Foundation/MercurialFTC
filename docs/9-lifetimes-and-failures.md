@@ -94,8 +94,10 @@ help you find slow code, Mercurial reports:
 - a **severe** turn (longer than 20 ms) every time;
 - a turn or adapter step that's been running for 50 ms, with a stack trace showing where it is.
 
-Reports go to the robot controller's log. Pauses that hit the whole app (garbage collection, the
-OS) aren't blamed on the process that happened to be running.
+Reports go to the robot controller's log, and the driver station shows them as warnings, with
+failed processes as errors ([chapter 10](10-logging-and-tunables.md#diagnostics-when-your-code-is-too-slow)).
+Pauses that hit the whole app (garbage collection, the OS) aren't blamed on the process that
+happened to be running.
 
 The usual causes are waiting in a handler (use a fiber), talking to hardware in a handler (use an
 adapter), and doing too much work on every message (do it in `afterTurn`, once per batch). The
@@ -104,4 +106,5 @@ first turns after an opmode starts are often slow while Java loads classes; that
 Fibers are reported too if you have more than 16 alive at once, which usually means they're being
 started faster than they finish.
 
-That's everything. The [philosophy](../philosophy.md) explains why Mercurial is built this way.
+Next: [logging, tunable values and diagnostics](10-logging-and-tunables.md). The
+[philosophy](../philosophy.md) explains why Mercurial is built this way.

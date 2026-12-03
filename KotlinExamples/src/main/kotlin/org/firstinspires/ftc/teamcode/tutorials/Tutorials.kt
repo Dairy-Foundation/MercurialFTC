@@ -16,5 +16,6 @@ object Tutorials : UserMain {
         main.teleop("Hardware", devices, group = "Tutorials")
         main.autonomous("Sequential Programming", sequential, group = "Tutorials")
         main.teleop("I2C Drivers", i2cDrivers, group = "Tutorials")
+        main.teleop("Logging and Tunables", loggingAndTunables, group = "Tutorials")
     }
 }

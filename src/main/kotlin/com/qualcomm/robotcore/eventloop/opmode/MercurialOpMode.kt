@@ -1,6 +1,9 @@
 package com.qualcomm.robotcore.eventloop.opmode
 
 import com.qualcomm.robotcore.hardware.Gamepad
+import com.qualcomm.robotcore.robocol.Command
+import com.qualcomm.robotcore.robocol.TelemetryMessage
+import dev.frozenmilk.dairy.mercurial.ftc.Diagnostics
 import dev.frozenmilk.dairy.mercurial.ftc.GamepadData
 import dev.frozenmilk.dairy.mercurial.ftc.GamepadDelta
 import dev.frozenmilk.dairy.mercurial.ftc.GamepadUpdate
@@ -9,7 +12,11 @@ import dev.frozenmilk.dairy.mercurial.ftc.MercurialFTC
 import dev.frozenmilk.dairy.mercurial.ftc.OpModeContext
 import dev.frozenmilk.dairy.mercurial.ftc.OpModeState
 import dev.frozenmilk.dairy.mercurial.ftc.Program
-import dev.frozenmilk.dairy.mercurial.ftc.Telemetry
+import dev.frozenmilk.dairy.mercurial.ftc.log.DashboardBridge
+import dev.frozenmilk.dairy.mercurial.ftc.log.DriverStationLink
+import dev.frozenmilk.dairy.mercurial.ftc.log.Log
+import dev.frozenmilk.dairy.mercurial.ftc.log.LogInfo
+import dev.frozenmilk.dairy.mercurial.ftc.log.Tunables
 import dev.frozenmilk.dairy.mercurial.messaging.EventSource
 import dev.frozenmilk.dairy.mercurial.messaging.Promise
 import dev.frozenmilk.dairy.mercurial.messaging.SignalSource
@@ -17,7 +24,10 @@ import dev.frozenmilk.dairy.mercurial.processes.Reactive
 import dev.frozenmilk.dairy.mercurial.processes.Scope
 import dev.frozenmilk.sinister.sdk.opmodes.SinisterRegisteredOpModes
 import dev.frozenmilk.sinister.util.log.Logger
+import org.firstinspires.ftc.robotcore.internal.network.NetworkConnectionHandler
+import org.firstinspires.ftc.robotcore.internal.network.RobotCoreCommandList
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta
+import org.firstinspires.ftc.robotcore.external.Telemetry as SdkTelemetry
 
 /**
  * Runs a [Program] as an SDK opmode.
@@ -72,17 +82,30 @@ class MercurialOpMode @JvmOverloads constructor(
     }
 
     override fun runOpMode() {
+        Diagnostics.opModeInitialised()
         val scope = MercurialFTC.mainScope.child(metadata.name)
         var next: Program? = null
         try {
             val context = scope.build {
                 val bridge = Bridge(scope)
                 this.bridge = bridge
+                val hardware = Hardware(hardwareMap, MercurialFTC.hosts, bridge.state, MercurialFTC.runtime.time)
+                // the SDK reads voltage sensors to show the battery: answer from the hub links instead
+                val _ = scope.onClose(hardware.cacheVoltageSensors())
+                val log = Log(
+                    LogInfo(metadata.name, MercurialFTC.runtime.time.nanos()),
+                    MercurialFTC.runtime.time,
+                    scope,
+                    MercurialFTC.hosts.log,
+                    DriverStation(),
+                    DashboardBridge.instance,
+                )
                 OpModeContext(
                     metadata,
                     scope,
-                    Hardware(hardwareMap, MercurialFTC.hosts, bridge.state, MercurialFTC.runtime.time),
-                    Telemetry(telemetry, scope),
+                    hardware,
+                    log,
+                    Tunables(MercurialFTC.tunables, scope, log),
                     bridge.gamepadUpdates,
                     bridge.state,
                     bridge.startedPromise,
@@ -130,6 +153,20 @@ class MercurialOpMode @JvmOverloads constructor(
         Logger.d(TAG, "${metadata.name}: moving to phase ${phase + 1}")
         SinisterRegisteredOpModes.register(metadata) { MercurialOpMode(metadata, next, original, phase + 1) }
         MercurialFTC.opModeManager?.initOpMode(metadata.name)
+    }
+
+    /**
+     * Sends to the driver station the way the SDK's own telemetry does, without using it: through the opmode,
+     * which adds the battery voltage (from the cached voltage sensors) and sends the message.
+     * Display formats are a driver station command.
+     */
+    private inner class DriverStation : DriverStationLink {
+        override fun send(message: TelemetryMessage) = internalUpdateTelemetryNow(message)
+
+        override fun displayFormat(format: SdkTelemetry.DisplayFormat) =
+            NetworkConnectionHandler.getInstance().sendCommand(
+                Command(RobotCoreCommandList.CMD_SET_TELEMETRY_DISPLAY_FORMAT, format.toString())
+            )
     }
 
     /**

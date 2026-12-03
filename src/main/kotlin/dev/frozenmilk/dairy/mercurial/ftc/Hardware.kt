@@ -8,6 +8,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple
 import com.qualcomm.robotcore.hardware.DigitalChannel
 import com.qualcomm.robotcore.hardware.HardwareMap
 import dev.frozenmilk.dairy.mercurial.ftc.hub.AnalogInput
+import dev.frozenmilk.dairy.mercurial.ftc.hub.CachedVoltageSensor
 import dev.frozenmilk.dairy.mercurial.ftc.hub.ConnectionInfo
 import dev.frozenmilk.dairy.mercurial.ftc.hub.DigitalInput
 import dev.frozenmilk.dairy.mercurial.ftc.hub.Encoder
@@ -105,6 +106,20 @@ class Hardware internal constructor(
             return hub(name)
         }
         throw IllegalArgumentException("no hub found for '$device' ($info)")
+    }
+
+    /**
+     * Swaps the hardware map's voltage sensors for ones that answer with the battery voltage the
+     * hub links last read, so the SDK putting the battery on the driver station never waits on a
+     * hub. Returns what puts the originals back, for when the opmode stops.
+     */
+    @JvmSynthetic
+    internal fun cacheVoltageSensors(): Runnable {
+        val mapping = map.voltageSensor
+        val sensors = mapping.entrySet().map { it.key to it.value }
+        return CachedVoltageSensor.install(sensors, mapping::putLocal) { info ->
+            ConnectionInfo.serial(info)?.let { links[it] }
+        }
     }
 
     /**

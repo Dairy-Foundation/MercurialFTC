@@ -5,6 +5,7 @@ import dev.frozenmilk.dairy.mercurial.ftc.OpModeContext
 import dev.frozenmilk.dairy.mercurial.ftc.hub.DigitalInput
 import dev.frozenmilk.dairy.mercurial.ftc.hub.Snapshot
 import dev.frozenmilk.dairy.mercurial.messaging.SignalSource
+import dev.frozenmilk.dairy.mercurial.pedro.PedroLogging
 import dev.frozenmilk.dairy.mercurial.processes.Reactive
 
 // a robot class bundles together systems, so they are reusable across different opmodes.
@@ -36,13 +37,21 @@ class Robot(ctx: OpModeContext) {
         // the shooter aims using the drivetrain's motion states
         scope.connect(drivetrain.motionStates, shooter.motionStates)
 
-        // telemetry follows sources, and sends what changed every 50 ms
-        ctx.telemetry.show("Drivetrain/Pose", drivetrain.motionStates) { it.pose() }
-        ctx.telemetry.show("Drivetrain/Mode", drivetrain.currentMode)
-        ctx.telemetry.show("Shooter/Mode", shooter.currentMode)
-        ctx.telemetry.show("Intake/Mode", intake.currentMode)
-        ctx.telemetry.show("Battery", snapshots) { "%.2f V".format(it.battery) }
-        ctx.telemetry.show("Shooter/Current", snapshots) { "%.2f A".format(it.current(shooterMotor)) }
+        // a value you can tune from FTC Dashboard while the robot runs, kept between opmodes
+        scope.connect(ctx.tunables.value("Shooter/distanceGain", 0.001).values, shooter.distanceGain)
+
+        // log what's worth knowing. everything logged goes to the dashboard (where numbers can be
+        // graphed, and poses are drawn on the field), and to any other log backends
+        val log = ctx.log
+        log.put("Drivetrain/Pose", drivetrain.motionStates) { PedroLogging.pose(it.pose()) }
+        log.put("Drivetrain/Mode", drivetrain.currentMode)
+        log.put("Shooter/Mode", shooter.currentMode)
+        log.put("Shooter/Current", snapshots) { it.current(shooterMotor) }
+        log.put("Intake/Mode", intake.currentMode)
+        log.put("Battery", snapshots) { it.battery }
+
+        // the driver station only shows what you choose
+        log.driverStation.show("Drivetrain/Mode", "Shooter/Mode", "Intake/Mode", "Drivetrain/Pose")
 
         // the shooter and intake don't know about the break beam:
         // this links them together from outside

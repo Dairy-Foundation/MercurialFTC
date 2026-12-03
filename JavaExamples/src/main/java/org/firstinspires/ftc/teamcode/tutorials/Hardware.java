@@ -13,6 +13,7 @@ import dev.frozenmilk.dairy.mercurial.ftc.hub.Motor;
 import dev.frozenmilk.dairy.mercurial.ftc.hub.Servo;
 import dev.frozenmilk.dairy.mercurial.ftc.hub.ServoSafe;
 import dev.frozenmilk.dairy.mercurial.ftc.hub.Snapshot;
+import dev.frozenmilk.dairy.mercurial.ftc.log.Log;
 import dev.frozenmilk.dairy.mercurial.messaging.SignalSource;
 import dev.frozenmilk.dairy.mercurial.processes.Reactive;
 
@@ -66,7 +67,7 @@ public class Hardware {
             DcMotorSimple.Direction.FORWARD,
             DcMotor.ZeroPowerBehavior.FLOAT,
             0.0,
-            // read its current every slow period, for telemetry
+            // read its current every slow period, to log it
             true
         );
         Encoder flywheelEncoder = hardware.encoder("flywheel", DcMotorSimple.Direction.REVERSE);
@@ -102,11 +103,14 @@ public class Hardware {
         ctx.scope().connect(claw.position, clawServo.port());
         ctx.scope().connect(flywheel.power, flywheelMotor.port());
 
-        ctx.telemetry().show("flywheel velocity", flywheelVelocity);
-        ctx.telemetry().show("flywheel current", snapshots, s -> String.format("%.2f A", s.current(flywheelMotor)));
-        ctx.telemetry().show("limit", snapshots, s -> s.get(limit));
-        ctx.telemetry().show("potentiometer", snapshots, s -> String.format("%.2f V", s.voltage(potentiometer)));
-        ctx.telemetry().show("battery", snapshots, s -> String.format("%.2f V", s.battery()));
+        // log readings as numbers, so the dashboard can graph them
+        Log log = ctx.log();
+        log.put("flywheel velocity", flywheelVelocity);
+        log.put("flywheel current", snapshots, s -> s.current(flywheelMotor));
+        log.put("limit", snapshots, s -> s.get(limit));
+        log.put("potentiometer", snapshots, s -> s.voltage(potentiometer));
+        log.put("battery", snapshots, s -> s.battery());
+        log.driverStation().show("flywheel velocity", "flywheel current", "limit", "potentiometer", "battery");
 
         ctx.bindings(gamepads -> {
             GamepadDelta operator = gamepads.two();

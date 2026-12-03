@@ -25,19 +25,20 @@ val sequential = Program { ctx ->
     val waiter = MilestoneWaiter()
     ctx.scope.connect(counter.milestones, waiter.milestones)
 
-    val status = ctx.telemetry.item("auto")
+    // each step logs a message: they show under the lines on the driver station
+    val log = ctx.log
 
     // a task is a fiber that returns nothing: a good shape for an auto
     ctx.scope.spawnTask("auto") { fiber ->
         // wait for start
         fiber.await(ctx.started)
 
-        status.set("waiting a second")
+        log.message("waiting a second")
         fiber.sleep(1000.0)
 
         // ask a reactive a question, and wait for the answer
         val total = fiber.await(counter.total())
-        status.set("the counter was at $total")
+        log.message("the counter was at $total")
         fiber.sleep(1000.0)
 
         // do two things at once, and wait for both: each fiber's result completes when it returns
@@ -50,11 +51,11 @@ val sequential = Program { ctx ->
             2
         }
         val both = fiber.await(left.result) + fiber.await(right.result)
-        status.set("both finished: $both")
+        log.message("both finished: $both")
 
         // wait for another fiber, with a timeout
-        if (fiber.await(waiter.result, 2000.0)) status.set("reached ${waiter.result.get()}")
-        else status.set("no milestone yet")
+        if (fiber.await(waiter.result, 2000.0)) log.message("reached ${waiter.result.get()}")
+        else log.message("no milestone yet")
 
         // returning ends the fiber. if the opmode stops first, the fiber is stopped wherever it
         // is waiting, so an auto never has to check whether it should keep going

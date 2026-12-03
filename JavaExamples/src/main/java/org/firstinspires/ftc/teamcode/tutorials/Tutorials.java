@@ -15,5 +15,6 @@ public class Tutorials {
         main.teleop("Hardware", Hardware.program, "Tutorials");
         main.autonomous("Sequential Programming", SequentialProgramming.program, "Tutorials");
         main.teleop("I2C Drivers", I2cDrivers.program, "Tutorials");
+        main.teleop("Logging and Tunables", LoggingAndTunables.program, "Tutorials");
     };
 }

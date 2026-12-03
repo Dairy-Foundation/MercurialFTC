@@ -39,5 +39,6 @@ val i2cDrivers = Program { ctx ->
     val sensor = Tmp102(port)
 
     // its readings are a source, like anything else
-    ctx.telemetry.show("temperature", sensor.readings) { "%.1f C".format(it.celsius) }
+    ctx.log.put("temperature", sensor.readings) { it.celsius }
+    ctx.log.driverStation.show("temperature")
 }

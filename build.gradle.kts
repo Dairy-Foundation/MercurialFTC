@@ -20,6 +20,8 @@ ftc {
     dairy {
         api(Sloth("0.3.2"))
         api(Mercurial("2.0.1-beta1"))
+        // optional: telemetry uses FTC Dashboard when the robot has it (Slothboard, or the original)
+        compileOnly(slothboard("0.3.2+0.6.0"))
     }
 }
 

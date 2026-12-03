@@ -70,7 +70,8 @@ val stateMachines = Program { ctx ->
     ctx.scope.connect(lift.power, motor.port)
 
     // every state machine publishes its current mode
-    ctx.telemetry.show("lift", lift.currentMode)
+    ctx.log.put("lift", lift.currentMode)
+    ctx.log.driverStation.show("lift")
 
     ctx.bindings { gamepads ->
         val operator = gamepads.two
