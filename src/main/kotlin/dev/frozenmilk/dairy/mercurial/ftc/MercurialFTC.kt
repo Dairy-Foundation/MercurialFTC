@@ -1,141 +1,133 @@
 package dev.frozenmilk.dairy.mercurial.ftc
 
-import dev.frozenmilk.dairy.mercurial.Mercurial
-import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta
-import org.jetbrains.annotations.Contract
+import android.content.Context
+import com.qualcomm.ftccommon.FtcEventLoop
+import com.qualcomm.robotcore.eventloop.opmode.OpModeManagerImpl
+import dev.frozenmilk.dairy.mercurial.processes.Runtime
+import dev.frozenmilk.dairy.mercurial.processes.Scope
+import dev.frozenmilk.sinister.loading.Pinned
+import dev.frozenmilk.sinister.loading.Preload
+import dev.frozenmilk.sinister.sdk.apphooks.OnCreateEventLoop
+import dev.frozenmilk.sinister.sdk.apphooks.OnDestroy
+import dev.frozenmilk.sinister.util.log.Logger
 
+/**
+ * The robot app's Mercurial runtime, and the scopes it is organised into:
+ *
+ * - the root scope: core services, for the life of the app;
+ * - the main scope: everything your [UserMain]s set up, rebuilt on every Sloth reload;
+ * - an opmode scope: everything an opmode's [Program] builds, closed when the opmode stops.
+ */
+@Preload
+@Pinned
 object MercurialFTC {
-    fun interface Program {
-        fun settings(): Mercurial.Settings = Mercurial.Settings()
-        fun Context.exec(): Program?
-    }
+    private val TAG = MercurialFTC::class.java.simpleName
 
-    class RegisterableProgram(
-        val name: String?,
-        val group: String?,
-        val type: OpModeMeta.Flavor,
-        val transitionTarget: String?,
-        val program: Program,
-    ): Program by program {
-        @Contract(pure = true)
-        fun withName(name: String) = RegisterableProgram(
-            name,
-            group,
-            type,
-            transitionTarget,
-            program,
-        )
-
-        @Contract(pure = true)
-        fun withGroup(group: String) = RegisterableProgram(
-            name,
-            group,
-            type,
-            transitionTarget,
-            program,
-        )
-
-        @Contract(pure = true)
-        fun withTransitionTarget(transitionTarget: String) = RegisterableProgram(
-            name,
-            group,
-            type,
-            transitionTarget,
-            program,
-        )
-    }
-
-    object UntypedProgramBuilder {
-        fun withType(type: OpModeMeta.Flavor) = ProgramBuilder(type)
-    }
-
-    class ProgramBuilder(
-        val type: OpModeMeta.Flavor,
-        val name: String? = null,
-        val group: String? = null,
-        val transitionTarget: String? = null,
-    ) {
-        @Contract(pure = true)
-        fun withName(name: String) = ProgramBuilder(
-            type,
-            name,
-            group,
-            transitionTarget,
-        )
-
-        @Contract(pure = true)
-        fun withGroup(group: String) = ProgramBuilder(
-            type,
-            name,
-            group,
-            transitionTarget,
-        )
-
-        @Contract(pure = true)
-        fun withTransitionTarget(transitionTarget: String) = ProgramBuilder(
-            type,
-            name,
-            group,
-            transitionTarget,
-        )
-
-        @Contract(pure = true)
-        fun withProgram(program: Program) = RegisterableProgram(
-            name,
-            group,
-            type,
-            transitionTarget,
-            program,
-        )
-    }
-
-    @JvmStatic
-    @Contract(pure = true)
-    fun buildProgram() = UntypedProgramBuilder
-
-    //
-    // TeleOp
-    //
-
-    @JvmStatic
-    @Contract(pure = true)
-    fun teleop(program: Program) = buildProgram() //
-        .withType(OpModeMeta.Flavor.TELEOP) //
-        .withProgram(program)
-
-    //
-    // Autonomous
-    //
-
-    @JvmStatic
-    @Contract(pure = true)
-    fun autonomous(program: Program) = buildProgram() //
-        .withType(OpModeMeta.Flavor.AUTONOMOUS) //
-        .withProgram(program)
-
-    //
-    // Utility
-    //
-
-    @JvmStatic
-    @Contract(pure = true)
-    fun utility(program: Program) = buildProgram() //
-        .withType(OpModeMeta.Flavor.UTILITY) //
-        .withProgram(program)
-
-    //
-    // Manual Registration
-    //
-
-    fun interface ProgramRegistrationHelper {
-        fun register(program: RegisterableProgram)
-    }
+    @Volatile
+    private var _runtime: Runtime? = null
 
     /**
-     * static instances of [ProgramRegistrar] will be found by Sloth
-     * and [register] will be called when the robot starts up
+     * The app's runtime, created the first time it's needed and kept until the app is destroyed.
      */
-    fun interface ProgramRegistrar {
-        fun register(helper: ProgramRegistrationHelper)
+    @JvmStatic
+    val runtime: Runtime
+        get() = _runtime ?: synchronized(this) {
+            _runtime ?: Runtime(
+                "mercurial",
+                reporter = { message, error ->
+                    if (error === null) Logger.w(TAG, message)
+                    else Logger.e(TAG, message, error)
+                },
+            ).also { _runtime = it }
+        }
+
+    @Volatile
+    private var _hosts: Hosts? = null
+
+    /**
+     * The hosts hardware adapters run on: one per USB device, one for each USB device's I2C,
+     * and one per camera. Kept for the life of the app.
+     */
+    @JvmStatic
+    val hosts: Hosts
+        get() = _hosts ?: synchronized(this) {
+            _hosts ?: Hosts(runtime).also { _hosts = it }
+        }
+
+    //
+    // the main scope
+    //
+
+    private val mainLock = Any()
+    private var main: Scope? = null
+
+    /**
+     * The scope your [UserMain]s build into. Opmode scopes are its children,
+     * so a reload closes any running opmode first.
+     */
+    @JvmStatic
+    val mainScope: Scope
+        get() = synchronized(mainLock) {
+            main ?: runtime.root.child("main").also { main = it }
+        }
+
+    /**
+     * Closes the main scope (undoing every opmode registration and service it holds),
+     * then runs every [UserMain] again into a fresh one.
+     */
+    @JvmSynthetic
+    internal fun rebuildMain(mains: List<UserMain>) {
+        synchronized(mainLock) {
+            main?.let { old ->
+                val stragglers = old.close(1000L)
+                if (stragglers.isNotEmpty()) Logger.w(TAG, "still alive after closing main: $stragglers")
+            }
+            val scope = runtime.root.child("main")
+            main = scope
+            val helper = Main(scope)
+            for (userMain in mains) {
+                try {
+                    scope.build { userMain.main(helper) }
+                } catch (e: Throwable) {
+                    Logger.e(TAG, "user main $userMain failed", e)
+                }
+            }
+        }
+    }
+
+    //
+    // app hooks
+    //
+
+    @Volatile
+    @get:JvmSynthetic
+    internal var opModeManager: OpModeManagerImpl? = null
+        private set
+
+    @Suppress("unused")
+    private object OnCreateEventLoopHandler : OnCreateEventLoop {
+        override fun onCreateEventLoop(context: Context, ftcEventLoop: FtcEventLoop) {
+            opModeManager = ftcEventLoop.opModeManager
+        }
+    }
+
+    @Suppress("unused")
+    private object OnDestroyHandler : OnDestroy {
+        override fun onDestroy(context: Context) {
+            opModeManager = null
+            synchronized(mainLock) { main = null }
+            val (runtime, hosts) = synchronized(this@MercurialFTC) {
+                val r = _runtime to _hosts
+                _runtime = null
+                _hosts = null
+                r
+            }
+            // close everything first: adapters need their hosts running to exit
+            runtime?.let {
+                val stragglers = it.shutdown(1000L)
+                if (stragglers.isNotEmpty()) Logger.w(TAG, "still alive at shutdown: $stragglers")
+            }
+            hosts?.shutdown()
+        }
     }
 }

@@ -2,37 +2,41 @@ package org.firstinspires.ftc.teamcode.examplerobot;
 
 import com.qualcomm.robotcore.hardware.DigitalChannel;
 
-import dev.frozenmilk.dairy.mercurial.ftc.Context;
-import dev.frozenmilk.dairy.mercurial.processes.EventManager;
+import dev.frozenmilk.dairy.mercurial.ftc.Placed;
+import dev.frozenmilk.dairy.mercurial.ftc.devices.DeviceAdapter;
+import dev.frozenmilk.dairy.mercurial.messaging.SignalSource;
 
-// this demonstrates how to use a standalone sensor
-// I recommend against putting sensors in subsystems when possible
-// as it allows them to be shared and composed more easily
-// We extend EventManager
-public class BreakBeam extends EventManager<BreakBeam.Event> {
-    // and define our own event type
-    public enum Event {
-        Broken,
-        Unbroken,
+// this demonstrates how to write an adapter for a sensor.
+// I recommend against putting sensors in subsystems when possible,
+// as it allows them to be shared and composed more easily.
+// (hardware.digital("breakBeam") with a scope.transform would do the same job:
+// this shows how to write your own, for devices Mercurial doesn't cover)
+public class BreakBeam extends DeviceAdapter<DigitalChannel> {
+    // true while the beam is broken
+    public final SignalSource<Boolean> broken = signalSource("broken", null);
+
+    private Boolean previous = null;
+
+    public BreakBeam(Placed<DigitalChannel> placed) {
+        super("breakBeam", placed);
     }
-    
-    // the constructor sets up the related hardware
-    private final DigitalChannel breakBeam;
-    public BreakBeam(Context ctx) {
-        breakBeam = ctx.hardwareMap().get(DigitalChannel.class, "breakBeam");
-        breakBeam.setMode(DigitalChannel.Mode.INPUT);
-    }
-    
-    private boolean previous = false;
-    
-    // and we override eventSource
-    // which is called every loop, and allows us to notify the event manager
+
+    // setup runs once, on the adapter's own thread
     @Override
-    protected void eventSource() {
-        // NOTE: breakBeam sensors return true when they are not broken
-        boolean broken = !breakBeam.getState();
-        if (broken && !previous) notify(Event.Broken);
-        if (!broken && previous) notify(Event.Unbroken);
-        previous = broken;
+    protected void setup() {
+        device().setMode(DigitalChannel.Mode.INPUT);
+    }
+
+    // step runs when it's due, also on the adapter's own thread
+    @Override
+    protected long step(long now) {
+        // NOTE: break beam sensors return true when they are not broken
+        boolean read = !device().getState();
+        if (previous == null || read != previous) {
+            previous = read;
+            publish(broken, read);
+        }
+        // read again in periodMillis, while anything listens
+        return sample(now);
     }
 }

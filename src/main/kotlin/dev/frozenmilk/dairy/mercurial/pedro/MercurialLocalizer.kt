@@ -3,44 +3,63 @@ package dev.frozenmilk.dairy.mercurial.pedro
 import com.pedropathing.localization.Localizer
 import com.pedropathing.localization.MotionState
 import com.pedropathing.math.Pose
-import com.pedropathing.math.Twist
-import com.pedropathing.math.Velocity
-import dev.frozenmilk.dairy.mercurial.processes.EventManager
+import dev.frozenmilk.dairy.mercurial.messaging.SignalSource
+import dev.frozenmilk.dairy.mercurial.processes.Adapter
+import dev.frozenmilk.dairy.mercurial.processes.BuildWindow
+import dev.frozenmilk.dairy.mercurial.processes.Host
+import dev.frozenmilk.dairy.mercurial.processes.Scope
 
-class MercurialLocalizer(
+/**
+ * Runs a Pedro [Localizer] on [host], updating it every [periodMillis] and publishing
+ * each [MotionState] on [motionStates].
+ *
+ * Put it on the host of the hardware it reads: for a Pinpoint, its USB device's I2C host
+ * (`hardware.i2cHost("pinpoint")`).
+ */
+class MercurialLocalizer @JvmOverloads constructor(
     @get:JvmName("localizer")
     val localizer: Localizer,
-) : EventManager<MotionState>(), Localizer by localizer {
-    override fun eventSource() {
+    host: Host,
+    @get:JvmName("periodMillis")
+    val periodMillis: Double = 5.0,
+    name: String = "localizer",
+    scope: Scope = BuildWindow.current().scope,
+) : Adapter(name, host, scope) {
+    /**
+     * Every update's motion state.
+     */
+    @get:JvmName("motionStates")
+    val motionStates: SignalSource<MotionState> = signalSource("motionStates", null)
+
+    private val periodNanos = (periodMillis * 1_000_000.0).toLong().coerceAtLeast(0L)
+
+    @Volatile
+    private var latest: MotionState? = null
+
+    /**
+     * The latest motion state, or null before the first update. Safe from any thread.
+     */
+    fun latest(): MotionState? = latest
+
+    /**
+     * The latest pose, or null before the first update. Safe from any thread.
+     */
+    fun pose(): Pose? = latest?.pose()
+
+    /**
+     * Moves the localizer to [pose], before its next update. Safe from any thread.
+     */
+    fun setPose(pose: Pose) = sendWork {
+        localizer.setX(pose.x())
+        localizer.setY(pose.y())
+        localizer.setHeading(pose.heading())
+    }
+
+    override fun step(now: Long): Long {
         localizer.update()
-        notify(localizer.state())
-    }
-
-    override fun setX(x: Double) {
-        localizer.setX(x)
-    }
-
-    override fun setY(y: Double) {
-        localizer.setY(y)
-    }
-
-    override fun setHeading(heading: Double) {
-        localizer.setHeading(heading)
-    }
-
-    override fun pose(): Pose {
-        return localizer.pose()
-    }
-
-    override fun twist(): Twist {
-        return localizer.twist()
-    }
-
-    override fun velocity(): Velocity {
-        return localizer.velocity()
-    }
-
-    override fun debug(): Map<String?, Any?> {
-        return localizer.debug()
+        val state = localizer.state()
+        latest = state
+        publish(motionStates, state)
+        return now + periodNanos
     }
 }

@@ -1,56 +1,48 @@
 package org.firstinspires.ftc.teamcode.examplerobot;
 
-import com.qualcomm.robotcore.hardware.DcMotor;
-import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
-
-import org.jetbrains.annotations.NotNull;
-
-import dev.frozenmilk.dairy.mercurial.ftc.Context;
-import dev.frozenmilk.dairy.mercurial.processes.SwitchedStateMachine;
+import dev.frozenmilk.dairy.mercurial.ftc.devices.Motor;
+import dev.frozenmilk.dairy.mercurial.messaging.SignalSink;
+import dev.frozenmilk.dairy.mercurial.processes.StateMachine;
 
 // this is a very simple intake subsystem
-public class Intake extends SwitchedStateMachine {
-    private final DcMotorEx motor;
-    
-    private final Mode on, off;
-    
-    private boolean enabled = true;
-    
-    public Intake(Context ctx) {
-        motor = ctx.hardwareMap().get(DcMotorEx.class, "intake");
-        motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        motor.setDirection(DcMotorSimple.Direction.FORWARD);
-        
+public class Intake extends StateMachine {
+    private final Motor motor;
+
+    // whether the intake may run: a signal sink keeps only the latest value
+    private final SignalSink<Boolean> enabled = signalSink();
+
+    private final Mode off, on;
+
+    public Intake(Motor motor) {
+        super("intake");
+        this.motor = motor;
+
         // off is always off
-        off = entranceMode(from -> motor.setPower(0));
-        on = mode(self -> {
-            // on needs to check if the intake is enabled
-            // if the intake isn't enabled, wait for it to become enabled
-            if (enabled) motor.setPower(1);
-            else motor.setPower(0);
-            return self;
+        off = mode("off", m -> motor.setPower(0.0));
+
+        // on runs while the intake is enabled
+        on = mode("on", m -> {
+            motor.setPower(enabled.query() != Boolean.FALSE ? 1.0 : 0.0);
+            // this handler is only installed while the mode is current
+            m.on(enabled, isEnabled -> motor.setPower(isEnabled ? 1.0 : 0.0));
         });
     }
-    
+
     @Override
-    @NotNull
-    protected Mode init() {
+    protected Mode initial() {
         return off;
     }
-    
-    // public api
-    
+
+    // public api: safe from any thread
     public void switchOn() {
         switchTo(on);
     }
-    
+
     public void switchOff() {
         switchTo(off);
     }
-    
-    public void enable(boolean enabled) {
-        this.enabled = enabled;
+
+    public void setEnabled(boolean enabled) {
+        this.enabled.send(enabled);
     }
 }

@@ -2,68 +2,47 @@ package org.firstinspires.ftc.teamcode.examplerobot
 
 import com.pedropathing.localization.MotionState
 import com.pedropathing.math.Vector2D
-import com.qualcomm.robotcore.hardware.DcMotor
-import com.qualcomm.robotcore.hardware.DcMotorEx
-import dev.frozenmilk.dairy.mercurial.ftc.Context
-import dev.frozenmilk.dairy.mercurial.processes.Channel
-import dev.frozenmilk.dairy.mercurial.processes.SwitchedStateMachine
+import dev.frozenmilk.dairy.mercurial.ftc.devices.Motor
+import dev.frozenmilk.dairy.mercurial.messaging.Port
+import dev.frozenmilk.dairy.mercurial.messaging.SignalPort
+import dev.frozenmilk.dairy.mercurial.processes.StateMachine
 import kotlin.math.hypot
 
-class Shooter(ctx: Context) : SwitchedStateMachine() {
-    // the channel we will receive motion states into
-    private val motionStates: Channel<MotionState> = linkedSingleChannel()
+class Shooter(private val motor: Motor) : StateMachine("shooter") {
+    // the port motion states arrive on. the shooter doesn't know where they come from
+    val motionStates: SignalPort<MotionState> = signalPort("motionStates", Port.Need.Optional)
 
-    // motor
-    private val motor: DcMotorEx = ctx.hardwareMap.get(DcMotorEx::class.java, "shooter").apply {
-        mode = DcMotor.RunMode.RUN_WITHOUT_ENCODER
-        zeroPowerBehavior = DcMotor.ZeroPowerBehavior.FLOAT
-    }
-
-    // idle
-    private val idle = entranceMode { _ ->
-        // when you enter the idle mode, turn off the motor
-        motor.power = 0.0
+    // when you enter the idle mode, turn off the motor
+    private val idleMode = mode("idle") {
+        motor.setPower(0.0)
     }
 
     // a fixed power
-    private fun fixedMode(power: Double) =
-        entranceMode { _ -> motor.power = power }
+    private fun fixedMode(power: Double) = mode("fixed") {
+        motor.setPower(power)
+    }
 
-    // targeting a pose
-    private fun targetMode(target: Vector2D) =
-        mode { self ->
-            // we poll the motion states,
-            // so that we only do work when we get a new motion state
-            val motionState = motionStates.poll()
-            if (motionState != null) {
-                // calculate the power from the position of the robot and the target position
-                motor.power = 0.1 + 0.001 * hypot(
+    // targeting a point
+    private fun targetMode(target: Vector2D) = mode("targeting") {
+        // runs for every new motion state, while this mode is current
+        on(motionStates) { motionState ->
+            // calculate the power from the position of the robot and the target position
+            motor.setPower(
+                0.1 + 0.001 * hypot(
                     target.x() - motionState.pose().x(),
-                    target.y() - motionState.pose().y()
+                    target.y() - motionState.pose().y(),
                 )
-            }
-            self
+            )
         }
-
-    override fun init(): Mode {
-        // we init into the idle mode
-        return idle
     }
 
-    // public api:
-    fun sendMotionState(motionState: MotionState) {
-        motionStates.send(motionState)
-    }
+    // we start in the idle mode
+    override fun initial() = idleMode
 
-    fun target(point: Vector2D) {
-        switchTo(targetMode(point))
-    }
+    // public api: safe from any thread
+    fun target(point: Vector2D) = switchTo(targetMode(point))
 
-    fun idle() {
-        switchTo(idle)
-    }
+    fun idle() = switchTo(idleMode)
 
-    fun fixed(power: Double) {
-        switchTo(fixedMode(power))
-    }
+    fun fixed(power: Double) = switchTo(fixedMode(power))
 }

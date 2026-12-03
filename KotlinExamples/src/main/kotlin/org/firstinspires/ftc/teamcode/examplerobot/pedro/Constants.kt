@@ -6,7 +6,7 @@ import com.pedropathing.revhub.drivetrains.Mecanum
 import com.pedropathing.revhub.drivetrains.MecanumConfig
 import com.pedropathing.revhub.localizers.PinpointConfig
 import com.pedropathing.revhub.localizers.PinpointLocalizer
-import com.qualcomm.robotcore.hardware.HardwareMap
+import dev.frozenmilk.dairy.mercurial.ftc.Hardware
 import dev.frozenmilk.dairy.mercurial.pedro.MercurialFollower
 import dev.frozenmilk.dairy.mercurial.pedro.MercurialLocalizer
 
@@ -23,12 +23,16 @@ object Constants {
         // TODO: this is a stub!
     }
 
-    fun createLocalizer(h: HardwareMap) = MercurialLocalizer(
-        PinpointLocalizer(h, pinpointConfig),
+    // the localizer runs on the I2C thread for the hub the pinpoint is on
+    fun createLocalizer(h: Hardware) = MercurialLocalizer(
+        PinpointLocalizer(h.map, pinpointConfig),
+        h.i2cHost("pinpoint"),
     )
 
-    fun createFollower(h: HardwareMap) = MercurialFollower(
-        Mecanum(h, mecanumConfig),
+    // the follower runs on the thread for the hub the drive motors are on
+    fun createFollower(h: Hardware) = MercurialFollower(
+        Mecanum(h.map, mecanumConfig),
         Foresight(foresightConfig),
+        h.host("bl"),
     )
 }

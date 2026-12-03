@@ -1,21 +1,14 @@
 package org.firstinspires.ftc.teamcode.examplerobot;
 
-import static com.pedropathing.api.Paths.*;
-
-import static org.firstinspires.ftc.teamcode.examplerobot.Teleop.teleop;
-
-import static dev.frozenmilk.dairy.mercurial.continuations.Continuations.*;
+import static com.pedropathing.api.Paths.line;
 
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 
-import dev.frozenmilk.dairy.mercurial.ftc.MercurialFTC;
-import dev.frozenmilk.dairy.mercurial.ftc.MercurialFTC.RegisterableProgram;
-import dev.frozenmilk.dairy.mercurial.processes.Fiber;
-import dev.frozenmilk.dairy.mercurial.processes.Spawnable;
+import dev.frozenmilk.dairy.mercurial.ftc.Program;
+import dev.frozenmilk.dairy.mercurial.pedro.MercurialFollower.FollowResult;
 
-@SuppressWarnings("unused")
 public class Auto {
     private static final PoseFactory p = PoseFactory.degrees();
     private static final Pose start = p.of(24.0, 24.0, 0.0);
@@ -23,28 +16,22 @@ public class Auto {
     private static final Path path1 = line(start, end);
     private static final Path path2 = line(end, start);
 
-    public static final RegisterableProgram auto = MercurialFTC.autonomous(ctx -> {
+    public static final Program auto = ctx -> {
         Robot r = new Robot(ctx);
-        r.localizer.setPose(start);
+        r.drivetrain.setPose(start);
 
-        Spawnable<?> program = expression((scope, _self) -> {
+        // the auto's sequence runs on a fiber, which can block without holding anything else up
+        ctx.scope().spawnTask("auto", fiber -> {
             // wait for the opmode to start
-            scope.run(waitUntil(ctx::inLoop));
-            scope.run(r.drivetrain.followPathSync(path1, true));
-            scope.run(waitFor.bind(seconds(10)));
-            scope.run(r.drivetrain.followPathSync(path2, true));
-            return noop;
-        }).spawnable();
+            fiber.await(ctx.started());
 
-        // spawn and link
-        Fiber<?> fiber = program.spawnLink();
+            if (fiber.await(r.drivetrain.follow(path1, true)) != FollowResult.Ok) return;
+            fiber.sleep(10_000.0);
+            if (fiber.await(r.drivetrain.follow(path2, true)) != FollowResult.Ok) return;
 
-        // yield remainder of auto to the scheduler
-        ctx.dropToScheduler();
-
-        // return into teleop
-        // this will auto transition you into teleop
-        // with the correctly set pose
-        return teleop(r.localizer.pose());
-    });
+            // when the auto stops, switch straight into teleop, from where the robot ended up
+            Pose last = r.drivetrain.pose();
+            ctx.next(Teleop.teleop(last != null ? last : end));
+        });
+    };
 }

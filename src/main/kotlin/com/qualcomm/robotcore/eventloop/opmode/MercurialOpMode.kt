@@ -1,160 +1,153 @@
 package com.qualcomm.robotcore.eventloop.opmode
 
-import android.annotation.SuppressLint
-import com.qualcomm.ftccommon.FtcEventLoop
 import com.qualcomm.robotcore.hardware.Gamepad
-import dev.frozenmilk.dairy.mercurial.Mercurial
-import dev.frozenmilk.dairy.mercurial.ftc.Context
-import dev.frozenmilk.dairy.mercurial.ftc.GamepadD
+import dev.frozenmilk.dairy.mercurial.ftc.GamepadData
+import dev.frozenmilk.dairy.mercurial.ftc.GamepadDelta
+import dev.frozenmilk.dairy.mercurial.ftc.GamepadUpdate
+import dev.frozenmilk.dairy.mercurial.ftc.Hardware
 import dev.frozenmilk.dairy.mercurial.ftc.MercurialFTC
-import dev.frozenmilk.dairy.mercurial.ftc.State
-import dev.frozenmilk.sinister.sdk.apphooks.OnCreateEventLoop
-import dev.frozenmilk.sinister.sdk.apphooks.OnDestroy
+import dev.frozenmilk.dairy.mercurial.ftc.OpModeContext
+import dev.frozenmilk.dairy.mercurial.ftc.OpModeState
+import dev.frozenmilk.dairy.mercurial.ftc.Program
+import dev.frozenmilk.dairy.mercurial.ftc.Telemetry
+import dev.frozenmilk.dairy.mercurial.messaging.EventSource
+import dev.frozenmilk.dairy.mercurial.messaging.Promise
+import dev.frozenmilk.dairy.mercurial.messaging.SignalSource
+import dev.frozenmilk.dairy.mercurial.processes.Reactive
+import dev.frozenmilk.dairy.mercurial.processes.Scope
 import dev.frozenmilk.sinister.sdk.opmodes.SinisterRegisteredOpModes
 import dev.frozenmilk.sinister.util.log.Logger
 import org.firstinspires.ftc.robotcore.internal.opmode.OpModeMeta
 
-class MercurialOpMode(
+/**
+ * Runs a [Program] as an SDK opmode.
+ *
+ * On init it opens a scope for the opmode (a child of the main scope), builds the program into it,
+ * and everything the program built starts. Its own thread then only waits: for start
+ * (publishing [OpModeState.LOOP]) and for stop (publishing [OpModeState.STOP]),
+ * then closes the scope, which stops every process and adapter the program made.
+ *
+ * Gamepad data arrives on the SDK's thread and is published as [GamepadUpdate]s.
+ *
+ * If the program set a next phase with [OpModeContext.next] and the opmode ran,
+ * the same opmode is re-registered with that program and initialised again.
+ */
+class MercurialOpMode @JvmOverloads constructor(
     val metadata: OpModeMeta,
-    val dynamicPhase: Int,
-    val originalProgram: MercurialFTC.Program,
-    val program: MercurialFTC.Program,
+    val program: Program,
+    private val original: Program = program,
+    private val phase: Int = 0,
 ) : LinearOpMode() {
-    private object OpModeManager {
-        @SuppressLint("StaticFieldLeak")
-        var opModeManager: OpModeManagerImpl? = null
-
-        @Suppress("unused")
-        private object OnCreateEventLoopHandler : OnCreateEventLoop {
-            override fun onCreateEventLoop(
-                context: android.content.Context,
-                ftcEventLoop: FtcEventLoop,
-            ) {
-                opModeManager = ftcEventLoop.opModeManager
-            }
-        }
-
-        @Suppress("unused")
-        private object OnDestroyHandler : OnDestroy {
-            override fun onDestroy(context: android.content.Context) {
-                opModeManager = null
-            }
-        }
-    }
-
     private companion object {
         val TAG: String = MercurialOpMode::class.java.simpleName
-        val blankData = GamepadD.Data()
+
+        /**
+         * How long stopping waits for the opmode's processes to exit.
+         */
+        const val CLOSE_TIMEOUT_MILLIS = 500L
     }
 
-    var gamepadD: GamepadD? = null
-    private var gamepad1Data = blankData
-    private var gamepad2Data = blankData
+    @Volatile
+    private var bridge: Bridge? = null
 
-    override fun newGamepadDataAvailable(
-        latestGamepad1Data: Gamepad,
-        latestGamepad2Data: Gamepad,
-    ) {
+    // guarded by this
+    private var previous1 = GamepadData()
+    private var previous2 = GamepadData()
+
+    override fun newGamepadDataAvailable(latestGamepad1Data: Gamepad, latestGamepad2Data: Gamepad) {
         super.newGamepadDataAvailable(latestGamepad1Data, latestGamepad2Data)
+        val bridge = bridge ?: return
         synchronized(this) {
-            val data1 = GamepadD.Data(gamepad1)
-            gamepadD?.notify(
-                GamepadD.Delta(
-                    GamepadD.Id.One,
-                    latestGamepad1Data.type,
-                    gamepad1Data,
-                    data1,
+            val data1 = GamepadData(gamepad1)
+            val data2 = GamepadData(gamepad2)
+            bridge.gamepads(
+                GamepadUpdate(
+                    GamepadDelta(latestGamepad1Data.type, previous1, data1),
+                    GamepadDelta(latestGamepad2Data.type, previous2, data2),
                 )
             )
-            gamepad1Data = data1
-            val data2 = GamepadD.Data(gamepad2)
-            gamepadD?.notify(
-                GamepadD.Delta(
-                    GamepadD.Id.Two,
-                    latestGamepad2Data.type,
-                    gamepad2Data,
-                    data2,
-                )
-            )
-            gamepad2Data = data2
+            previous1 = data1
+            previous2 = data2
         }
     }
 
     override fun runOpMode() {
-        telemetry.isAutoClear = false
-        Mercurial.initialiseThread(program.settings())
-        gamepadD = GamepadD()
-        val context = Context(
-            metadata,
-            @Suppress("UsePropertyAccessSyntax")
-            {
-                if (isStopRequested()) State.STOP
-                else if (isStarted()) State.LOOP
-                else State.INIT
-            },
-            hardwareMap,
-            telemetry,
-            gamepadD!!,
-            gamepad1,
-            gamepad2,
-        )
-
+        val scope = MercurialFTC.mainScope.child(metadata.name)
+        var next: Program? = null
         try {
-            val nextProgram = program.run { context.exec() }
-
-            // if no next program,
-            // or if the program was stopped in the init phase,
-            // do not move to the next stage
-            if (nextProgram === null || !this.isStarted) {
-                Logger.d(
-                    TAG,
-                    "dynamic pipeline ${metadata.name} dynamic phase $dynamicPhase terminated or didn't return next phase, re-registering original"
-                )
-                // re-register the original
-                SinisterRegisteredOpModes.unregister(metadata)
-                SinisterRegisteredOpModes.register(metadata) {
-                    MercurialOpMode(
-                        metadata,
-                        0,
-                        originalProgram,
-                        originalProgram,
-                    )
-                }
-            } else {
-                Logger.d(TAG, "re-registering ${metadata.name} dynamic phase $dynamicPhase")
-                // replace the current version of the opmode with a dynamic one
-                SinisterRegisteredOpModes.unregister(metadata)
-                SinisterRegisteredOpModes.register(
+            val context = scope.build {
+                val bridge = Bridge(scope)
+                this.bridge = bridge
+                OpModeContext(
                     metadata,
-                    MercurialOpMode(
-                        metadata,
-                        dynamicPhase + 1,
-                        originalProgram,
-                        nextProgram,
-                    )
-                )
-
-                OpModeManager.opModeManager?.initOpMode(metadata.name)
-            }
-        } catch (e: Throwable) {
-            Logger.d(
-                TAG,
-                "opmode ${metadata.name} dynamic phase $dynamicPhase crashed, re-registering original"
-            )
-            // if something goes wrong, re-register the original
-            SinisterRegisteredOpModes.unregister(metadata)
-            SinisterRegisteredOpModes.register(metadata) {
-                MercurialOpMode(
-                    metadata,
-                    0,
-                    originalProgram,
-                    originalProgram,
+                    scope,
+                    Hardware(hardwareMap, MercurialFTC.hosts),
+                    Telemetry(telemetry, scope),
+                    bridge.gamepadUpdates,
+                    bridge.state,
+                    bridge.startedPromise,
                 )
             }
-            throw e
+            scope.build { program.build(context) }
+
+            waitForStart()
+            if (!isStopRequested) {
+                bridge?.publishState(OpModeState.LOOP)
+                while (opModeIsActive()) sleep(20)
+                next = context.nextProgram
+            }
         } finally {
-            // always shutdown
-            context.scheduler.shutdown()
+            // publish STOP before closing: a kill is applied before queued work, so wait for it to go out
+            bridge?.let { awaitBriefly(it.publishState(OpModeState.STOP)) }
+            bridge = null
+            val stragglers = scope.close(CLOSE_TIMEOUT_MILLIS)
+            if (stragglers.isNotEmpty()) Logger.w(TAG, "${metadata.name}: still alive after stopping: $stragglers")
+            transition(next)
+        }
+    }
+
+    private fun awaitBriefly(promise: Promise<*>) {
+        val deadline = System.nanoTime() + 50_000_000L
+        try {
+            while (!promise.isDone && System.nanoTime() < deadline) Thread.sleep(1)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+    }
+
+    /**
+     * Registers what the opmode runs next time: the next phase if there is one,
+     * otherwise the original program if this was a later phase.
+     */
+    private fun transition(next: Program?) {
+        if (next === null && phase == 0) return
+        SinisterRegisteredOpModes.unregister(metadata)
+        if (next === null) {
+            Logger.d(TAG, "${metadata.name}: phase $phase ended, restoring the original program")
+            SinisterRegisteredOpModes.register(metadata) { MercurialOpMode(metadata, original) }
+            return
+        }
+        Logger.d(TAG, "${metadata.name}: moving to phase ${phase + 1}")
+        SinisterRegisteredOpModes.register(metadata) { MercurialOpMode(metadata, next, original, phase + 1) }
+        MercurialFTC.opModeManager?.initOpMode(metadata.name)
+    }
+
+    /**
+     * Owns the opmode's state and gamepad sources, publishing what the SDK's threads hand it.
+     */
+    private class Bridge(scope: Scope) : Reactive("opmode", scope) {
+        val gamepadUpdates: EventSource<GamepadUpdate> = eventSource("gamepads")
+        val state: SignalSource<OpModeState> = signalSource("state", OpModeState.INIT)
+        val startedPromise = Promise<Unit>()
+
+        fun gamepads(update: GamepadUpdate) = sendWork { publish(gamepadUpdates, update) }
+
+        @IgnorableReturnValue
+        fun publishState(state: OpModeState): Promise<Unit> = ask {
+            publish(this.state, state)
+            if (state === OpModeState.LOOP) {
+                val _ = startedPromise.complete(Unit)
+            }
         }
     }
 }

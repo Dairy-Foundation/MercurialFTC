@@ -1,42 +1,32 @@
 package org.firstinspires.ftc.teamcode.examplerobot
 
-import com.qualcomm.robotcore.hardware.DcMotor
-import com.qualcomm.robotcore.hardware.DcMotorEx
-import com.qualcomm.robotcore.hardware.DcMotorSimple
-import dev.frozenmilk.dairy.mercurial.ftc.Context
-import dev.frozenmilk.dairy.mercurial.processes.SwitchedStateMachine
+import dev.frozenmilk.dairy.mercurial.ftc.devices.Motor
+import dev.frozenmilk.dairy.mercurial.messaging.SignalSink
+import dev.frozenmilk.dairy.mercurial.processes.StateMachine
 
 // this is a very simple intake subsystem
-class Intake(ctx: Context) : SwitchedStateMachine() {
-    private val motor: DcMotorEx = ctx.hardwareMap.get(DcMotorEx::class.java, "intake").apply {
-        zeroPowerBehavior = DcMotor.ZeroPowerBehavior.BRAKE
-        mode = DcMotor.RunMode.RUN_WITHOUT_ENCODER
-        direction = DcMotorSimple.Direction.FORWARD
-    }
-
-    private val on = mode { self ->
-        // on needs to check if the intake is enabled
-        // if the intake isn't enabled, wait for it to become enabled
-        if (enabled) motor.power = 1.0
-        else motor.power = 0.0
-        self
-    }
+class Intake(private val motor: Motor) : StateMachine("intake") {
+    // whether the intake may run: a signal sink keeps only the latest value
+    private val enabled: SignalSink<Boolean> = signalSink()
 
     // off is always off
-    private val off = entranceMode { _ -> motor.power = 0.0 }
-
-    var enabled = true
-
-    override fun init(): Mode {
-        return off
+    private val off = mode("off") {
+        motor.setPower(0.0)
     }
 
-    // public api
-    fun switchOn() {
-        switchTo(on)
+    // on runs while the intake is enabled
+    private val on = mode("on") {
+        motor.setPower(if (enabled.query() != false) 1.0 else 0.0)
+        // this handler is only installed while the mode is current
+        on(enabled) { isEnabled -> motor.setPower(if (isEnabled) 1.0 else 0.0) }
     }
 
-    fun switchOff() {
-        switchTo(off)
-    }
+    override fun initial() = off
+
+    // public api: safe from any thread
+    fun switchOn() = switchTo(on)
+
+    fun switchOff() = switchTo(off)
+
+    fun setEnabled(enabled: Boolean) = this.enabled.send(enabled)
 }
