@@ -81,7 +81,7 @@ class MercurialOpMode @JvmOverloads constructor(
                 OpModeContext(
                     metadata,
                     scope,
-                    Hardware(hardwareMap, MercurialFTC.hosts),
+                    Hardware(hardwareMap, MercurialFTC.hosts, bridge.state, MercurialFTC.runtime.time),
                     Telemetry(telemetry, scope),
                     bridge.gamepadUpdates,
                     bridge.state,

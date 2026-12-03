@@ -5,13 +5,13 @@ import com.pedropathing.api.PoseFactory
 import com.pedropathing.math.Pose
 import com.pedropathing.paths.Path
 import dev.frozenmilk.dairy.mercurial.ftc.Program
-import dev.frozenmilk.dairy.mercurial.pedro.MercurialFollower.FollowResult
+import org.firstinspires.ftc.teamcode.examplerobot.Drivetrain.FollowResult
 
 private val p = PoseFactory.degrees()
 private val start: Pose = p.of(24.0, 24.0, 0.0)
 private val end: Pose = p.of(48.0, 48.0, 90.0)
-private val path1: Path = Paths.line(start, end)
-private val path2: Path = Paths.line(end, start)
+private val path1: Path = Paths.line(start, end).linear(start, end)
+private val path2: Path = Paths.line(end, start).linear(end, start)
 
 val auto = Program { ctx ->
     val r = Robot(ctx)
@@ -22,9 +22,9 @@ val auto = Program { ctx ->
         // wait for the opmode to start
         fiber.await(ctx.started)
 
-        if (fiber.await(r.drivetrain.follow(path1, true)) != FollowResult.Ok) return@spawnTask
+        if (fiber.await(r.drivetrain.follow(path1)) != FollowResult.Ok) return@spawnTask
         fiber.sleep(10_000.0)
-        if (fiber.await(r.drivetrain.follow(path2, true)) != FollowResult.Ok) return@spawnTask
+        if (fiber.await(r.drivetrain.follow(path2)) != FollowResult.Ok) return@spawnTask
 
         // when the auto stops, switch straight into teleop, from where the robot ended up
         ctx.next(teleop(r.drivetrain.pose() ?: end))

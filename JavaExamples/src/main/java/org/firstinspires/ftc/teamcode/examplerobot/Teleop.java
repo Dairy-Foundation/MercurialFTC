@@ -17,6 +17,7 @@ public class Teleop {
         return ctx -> {
             Robot r = new Robot(ctx);
             r.drivetrain.setPose(pose);
+            r.drivetrain.fieldCentric();
 
             // driver bindings run for every gamepad update once the opmode starts.
             // each update has both gamepads, so one place decides what every input does,
@@ -26,7 +27,7 @@ public class Teleop {
                 GamepadDelta operator = gamepads.two();
 
                 // the driver drives
-                r.drivetrain.driveFieldCentric(-driver.leftStickY(), driver.leftStickX(), driver.rightStickX());
+                r.drivetrain.drive(-driver.leftStickY(), driver.leftStickX(), driver.rightStickX());
 
                 // the operator runs the shooter
                 if (operator.aWasPressed()) r.shooter.target(targetA);

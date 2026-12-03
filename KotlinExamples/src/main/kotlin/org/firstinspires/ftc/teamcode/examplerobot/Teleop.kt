@@ -13,6 +13,7 @@ private val p = PoseFactory.degrees()
 fun teleop(pose: Pose) = Program { ctx ->
     val r = Robot(ctx)
     r.drivetrain.setPose(pose)
+    r.drivetrain.fieldCentric()
 
     // driver bindings run for every gamepad update once the opmode starts.
     // each update has both gamepads, so one place decides what every input does,
@@ -22,7 +23,7 @@ fun teleop(pose: Pose) = Program { ctx ->
         val operator = gamepads.two
 
         // the driver drives
-        r.drivetrain.driveFieldCentric(-driver.leftStickY, driver.leftStickX, driver.rightStickX)
+        r.drivetrain.drive(-driver.leftStickY, driver.leftStickX, driver.rightStickX)
 
         // the operator runs the shooter
         if (operator.aWasPressed) r.shooter.target(targetA)

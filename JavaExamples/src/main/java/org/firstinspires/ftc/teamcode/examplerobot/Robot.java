@@ -2,10 +2,15 @@ package org.firstinspires.ftc.teamcode.examplerobot;
 
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
-import com.qualcomm.robotcore.hardware.DigitalChannel;
 
+import dev.frozenmilk.dairy.mercurial.ftc.Hardware;
 import dev.frozenmilk.dairy.mercurial.ftc.OpModeContext;
+import dev.frozenmilk.dairy.mercurial.ftc.hub.DigitalInput;
+import dev.frozenmilk.dairy.mercurial.ftc.hub.Motor;
+import dev.frozenmilk.dairy.mercurial.ftc.hub.Snapshot;
+import dev.frozenmilk.dairy.mercurial.messaging.SignalSource;
 import dev.frozenmilk.dairy.mercurial.processes.Reactive;
+import dev.frozenmilk.dairy.mercurial.processes.Scope;
 
 // a robot class bundles together systems, so they are reusable across different opmodes.
 // it is made while the opmode's program is building: everything it creates starts when the
@@ -14,37 +19,49 @@ public class Robot {
     public final Drivetrain drivetrain;
     public final Shooter shooter;
     public final Intake intake;
-    public final BreakBeam breakBeam;
 
     public Robot(OpModeContext ctx) {
-        drivetrain = new Drivetrain(ctx);
+        Hardware hardware = ctx.hardware();
 
-        // hardware.motor makes a motor adapter, running on the thread for the hub the motor is on.
-        // the configuration runs on that thread too, before the adapter starts
-        shooter = new Shooter(ctx.hardware().motor("shooter", motor -> {
-            motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-            motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        }));
+        // our follower, built from Pedro's pieces
+        drivetrain = new Drivetrain(hardware);
 
-        intake = new Intake(ctx.hardware().motor("intake", motor -> {
-            motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-            motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-            motor.setDirection(DcMotorSimple.Direction.FORWARD);
-        }));
+        // the shooter's motor reads its current, so we can watch it spin up
+        Motor shooterMotor = hardware.motor(
+            "shooter",
+            DcMotorSimple.Direction.FORWARD,
+            DcMotor.ZeroPowerBehavior.FLOAT,
+            0.0,
+            true
+        );
+        shooter = new Shooter();
 
-        breakBeam = new BreakBeam(ctx.hardware().device(DigitalChannel.class, "breakBeam"));
+        intake = new Intake();
 
-        // the shooter aims using the localizer's motion states
-        ctx.scope().connect(drivetrain.localizer.motionStates(), shooter.motionStates);
+        // inputs are keys into the hub link's snapshots, which it publishes every cycle
+        DigitalInput breakBeam = hardware.digital("breakBeam");
+        SignalSource<Snapshot> snapshots = hardware.snapshots(breakBeam.hub());
+
+        Scope scope = ctx.scope();
+        // a system publishes what it wants; connecting its sources to motor ports is what drives the motors.
+        // a port takes one source, so only one system can ever drive a motor
+        scope.connect(shooter.power, shooterMotor.port());
+        scope.connect(intake.power, hardware.motor("intake").port());
+
+        // the shooter aims using the drivetrain's motion states
+        scope.connect(drivetrain.motionStates, shooter.motionStates);
 
         // telemetry follows sources, and sends what changed every 50 ms
-        ctx.telemetry().show("Localizer/Pose", drivetrain.localizer.motionStates(), state -> state.pose());
+        ctx.telemetry().show("Drivetrain/Pose", drivetrain.motionStates, state -> state.pose());
+        ctx.telemetry().show("Drivetrain/Mode", drivetrain.getCurrentMode());
         ctx.telemetry().show("Shooter/Mode", shooter.getCurrentMode());
         ctx.telemetry().show("Intake/Mode", intake.getCurrentMode());
+        ctx.telemetry().show("Battery", snapshots, s -> String.format("%.2f V", s.battery()));
+        ctx.telemetry().show("Shooter/Current", snapshots, s -> String.format("%.2f A", s.current(shooterMotor)));
 
         // the shooter and intake don't know about the break beam:
         // this links them together from outside
-        new Interlock(breakBeam, shooter, intake);
+        new Interlock(snapshots, breakBeam, shooter, intake);
     }
 
     // you can make several different robot classes for different purposes
@@ -59,10 +76,16 @@ public class Robot {
 
     // a reactive that runs the shooter and intake from the break beam
     private static class Interlock extends Reactive {
-        Interlock(BreakBeam beam, Shooter shooter, Intake intake) {
+        private Boolean broken = null;
+
+        Interlock(SignalSource<Snapshot> snapshots, DigitalInput beam, Shooter shooter, Intake intake) {
             super("interlock");
-            listen(beam.broken, broken -> {
-                if (broken) {
+            listen(snapshots, snapshot -> {
+                // NOTE: break beam sensors read high when they are not broken
+                boolean now = !snapshot.get(beam);
+                if (broken != null && broken == now) return;
+                broken = now;
+                if (now) {
                     // when the break beam is broken, we have stored 4 pollen in our robot,
                     // so we spin up the shooter, and disable the intake to prevent over possession
                     shooter.fixed(1.0);
