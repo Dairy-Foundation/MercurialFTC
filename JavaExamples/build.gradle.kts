@@ -3,6 +3,10 @@ plugins {
     id("dev.frozenmilk.sinister.sloth.load") version "0.3.2"
 }
 
+repositories {
+    maven("https://repo.dairy.foundation/snapshots")
+}
+
 ftc {
     sdk.TeamCode()
 

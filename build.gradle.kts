@@ -7,6 +7,10 @@ plugins {
 
 android.namespace = "dev.frozenmilk.dairy"
 
+repositories {
+    maven("https://repo.dairy.foundation/snapshots")
+}
+
 // Most FTC libraries will want the following
 ftc {
     kotlin()
@@ -15,11 +19,12 @@ ftc {
         compileOnly(RobotCore)
         compileOnly(FtcCommon)
         compileOnly(Hardware)
+        compileOnly(Vision)
     }
 
     dairy {
         api(Sloth("0.3.2"))
-        api(Mercurial("2.0.1-beta1"))
+        api(Mercurial("SNAPSHOT-3502bb3"))
         // optional: telemetry uses FTC Dashboard when the robot has it (Slothboard, or the original)
         compileOnly(slothboard("0.3.2+0.6.0"))
     }
@@ -27,7 +32,7 @@ ftc {
 
 dependencies {
     api("org.jetbrains.kotlin:kotlin-reflect")
-    compileOnly("com.pedropathing:core:3.0.1")
+    compileOnly("com.pedropathing:core:3.0.2")
 }
 
 meta {
