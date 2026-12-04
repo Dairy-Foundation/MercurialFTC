@@ -1,12 +1,15 @@
 package dev.frozenmilk.dairy.mercurial.ftc
 
 import com.qualcomm.hardware.lynx.LynxDcMotorController
+import com.qualcomm.hardware.lynx.LynxI2cDeviceSynch
 import com.qualcomm.hardware.lynx.LynxModule
 import com.qualcomm.hardware.lynx.LynxServoController
 import com.qualcomm.robotcore.hardware.DcMotor
 import com.qualcomm.robotcore.hardware.DcMotorSimple
 import com.qualcomm.robotcore.hardware.DigitalChannel
+import com.qualcomm.robotcore.hardware.HardwareDevice
 import com.qualcomm.robotcore.hardware.HardwareMap
+import com.qualcomm.robotcore.hardware.I2cDeviceSynchDevice
 import dev.frozenmilk.dairy.mercurial.ftc.hub.AnalogInput
 import dev.frozenmilk.dairy.mercurial.ftc.hub.CachedVoltageSensor
 import dev.frozenmilk.dairy.mercurial.ftc.hub.ConnectionInfo
@@ -14,6 +17,7 @@ import dev.frozenmilk.dairy.mercurial.ftc.hub.DigitalInput
 import dev.frozenmilk.dairy.mercurial.ftc.hub.Encoder
 import dev.frozenmilk.dairy.mercurial.ftc.hub.Hub
 import dev.frozenmilk.dairy.mercurial.ftc.hub.HubLink
+import dev.frozenmilk.dairy.mercurial.ftc.hub.I2cPort
 import dev.frozenmilk.dairy.mercurial.ftc.hub.Motor
 import dev.frozenmilk.dairy.mercurial.ftc.hub.Servo
 import dev.frozenmilk.dairy.mercurial.ftc.hub.ServoSafe
@@ -28,8 +32,8 @@ import com.qualcomm.robotcore.hardware.Servo as SdkServo
  * The opmode's hardware.
  *
  * Hubs: [hub] (by its name in the robot configuration) claims motors, servos, encoders,
- * digital and analog channels and I2C devices by port; [motor], [servo], [encoder], [digital] and
- * [analog] claim them by their configured names instead. Either way, one [HubLink] per USB device
+ * digital and analog channels and I2C devices by port; [motor], [servo], [encoder], [digital],
+ * [analog] and [i2c] claim them by their configured names instead. Either way, one [HubLink] per USB device
  * writes the outputs and bulk reads the inputs, publishing a [dev.frozenmilk.dairy.mercurial.ftc.hub.Snapshot]
  * every cycle: connect a source to an output's port to drive it, and read inputs from snapshots.
  *
@@ -184,6 +188,26 @@ class Hardware internal constructor(
         val info = map.get(DigitalChannel::class.java, name).connectionInfo
         val channel = requireNotNull(ConnectionInfo.port(info)) { "can't tell which channel '$name' is on ($info)" }
         return hubOf(name, info).digital(channel)
+    }
+
+    /**
+     * Claims the I2C device configured as [name], taking it over from the SDK: its adapter talks to it
+     * through the client the SDK made for it, so nothing else does while the opmode runs, and the SDK
+     * has it back afterwards (for opmodes that use the SDK's driver, such as Pedro's tuners).
+     *
+     * Every device on a bus must ask for the same [speed].
+     */
+    @JvmOverloads
+    fun i2c(name: String, speed: LynxI2cDeviceSynch.BusSpeed = LynxI2cDeviceSynch.BusSpeed.STANDARD_100K): I2cPort {
+        val device = map.get(HardwareDevice::class.java, name)
+        val client = when (device) {
+            is LynxI2cDeviceSynch -> device
+            is I2cDeviceSynchDevice<*> -> device.deviceClient as? LynxI2cDeviceSynch
+            else -> null
+        } ?: throw IllegalArgumentException("'$name' isn't an I2C device on a Control Hub or Expansion Hub")
+        val info = client.connectionInfo
+        val bus = requireNotNull(ConnectionInfo.bus(info)) { "can't tell which I2C bus '$name' is on ($info)" }
+        return hubOf(name, info).i2c(client, bus, speed)
     }
 
     /**

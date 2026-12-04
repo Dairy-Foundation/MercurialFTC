@@ -221,6 +221,12 @@ class I2cPort internal constructor(
      */
     @get:JvmName("speed")
     val speed: LynxI2cDeviceSynch.BusSpeed,
+    /**
+     * The SDK's own client for the device, when it was taken over from the robot configuration:
+     * the device's adapter talks through it, and leaves it open for the SDK afterwards.
+     */
+    @get:JvmSynthetic
+    internal val taken: LynxI2cDeviceSynch? = null,
 ) : HubDevice(hub, bus) {
     override val kind get() = "i2c device"
 

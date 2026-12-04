@@ -83,9 +83,11 @@ abstract class I2cAdapter<R : Any> @JvmOverloads constructor(
     protected open fun onClose() {}
 
     final override fun setup() {
-        val opened = LynxFirmwareVersionManager.createLynxI2cDeviceSynch(AppUtil.getDefContext(), port.hub.module, port.bus)
+        // a device taken over from the robot configuration is talked to through the SDK's client
+        val opened = port.taken
+            ?: LynxFirmwareVersionManager.createLynxI2cDeviceSynch(AppUtil.getDefContext(), port.hub.module, port.bus)
+                .also { it.setI2cAddress(I2cAddr.create7bit(port.address)) }
         client = opened
-        opened.setI2cAddress(I2cAddr.create7bit(port.address))
         opened.setBusSpeed(port.speed)
         deviceOrNull = I2cDevice(opened)
         onOpen()
@@ -104,7 +106,8 @@ abstract class I2cAdapter<R : Any> @JvmOverloads constructor(
         try {
             onClose()
         } finally {
-            client?.close()
+            // the SDK keeps a client it made
+            if (port.taken === null) client?.close()
             client = null
             deviceOrNull = null
         }

@@ -18,8 +18,7 @@ import kotlin.math.PI
  */
 class MercurialOTOSLocalizer(hardware: Hardware, config: MercurialOTOSConfig) : OdometryLocalizer(
     OtosAdapter(
-        hardware.hub(config.hub.get()),
-        config.bus.get(),
+        hardware.odometryPort(config.name, config.hub, config.bus, OtosAdapter.ADDRESS),
         OtosSettings(
             config.linearUnit.get().toMeters(config.offset.get().x()),
             config.linearUnit.get().toMeters(config.offset.get().y()),
@@ -50,10 +49,24 @@ class MercurialOTOSLocalizer(hardware: Hardware, config: MercurialOTOSConfig) : 
 }
 
 /**
- * [MercurialOTOSLocalizer]'s configuration: Pedro's `OTOSConfig`, with the OTOS found by its hub and I2C bus.
+ * [MercurialOTOSLocalizer]'s configuration: Pedro's `OTOSConfig`, with the OTOS found by its configured
+ * name, or by its hub and I2C bus.
  */
 class MercurialOTOSConfig(config: Configuration<MercurialOTOSConfig>) {
+    /**
+     * Its name in the robot configuration, to take it over from the SDK (so Pedro's tuners can use it
+     * too). Leave it empty to find it by [hub] and [bus] instead, with it left out of the configuration.
+     */
+    @JvmField val name: ConfigVar<String> = ConfigVar.of("")
+
+    /**
+     * The hub it's plugged into, without a [name].
+     */
     @JvmField val hub: ConfigVar<String> = ConfigVar.of("Control Hub")
+
+    /**
+     * The I2C bus it's on, without a [name].
+     */
     @JvmField val bus: ConfigVar<Int> = ConfigVar.required()
     @JvmField val linearUnit: ConfigVar<DistanceUnit> = ConfigVar.of(DistanceUnit.INCH)
     @JvmField val linearScalar: ConfigVar<Double> = ConfigVar.of(1.0)

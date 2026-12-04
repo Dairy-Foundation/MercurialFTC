@@ -17,8 +17,7 @@ import java.util.OptionalDouble
  */
 class MercurialPinpointLocalizer(hardware: Hardware, config: MercurialPinpointConfig) : OdometryLocalizer(
     PinpointAdapter(
-        hardware.hub(config.hub.get()),
-        config.bus.get(),
+        hardware.odometryPort(config.name, config.hub, config.bus, PinpointAdapter.ADDRESS),
         PinpointSettings(
             config.offsetUnits.get().toMm(config.xPodOffset.get()),
             config.offsetUnits.get().toMm(config.yPodOffset.get()),
@@ -60,13 +59,23 @@ class MercurialPinpointLocalizer(hardware: Hardware, config: MercurialPinpointCo
 
 /**
  * [MercurialPinpointLocalizer]'s configuration: Pedro's `PinpointConfig`, with the Pinpoint found by
- * its hub and I2C bus.
+ * its configured name, or by its hub and I2C bus.
  */
 class MercurialPinpointConfig(config: Configuration<MercurialPinpointConfig>) {
     /**
-     * The hub the Pinpoint is plugged into.
+     * Its name in the robot configuration, to take it over from the SDK (so Pedro's tuners can use it
+     * too). Leave it empty to find it by [hub] and [bus] instead, with it left out of the configuration.
+     */
+    @JvmField val name: ConfigVar<String> = ConfigVar.of("")
+
+    /**
+     * The hub it's plugged into, without a [name].
      */
     @JvmField val hub: ConfigVar<String> = ConfigVar.of("Control Hub")
+
+    /**
+     * The I2C bus it's on, without a [name].
+     */
     @JvmField val bus: ConfigVar<Int> = ConfigVar.required()
 
     /**

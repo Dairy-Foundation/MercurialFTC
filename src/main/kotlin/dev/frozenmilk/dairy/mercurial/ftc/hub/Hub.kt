@@ -103,5 +103,14 @@ class Hub internal constructor(
         return link.claim(I2cPort(this, bus, address, speed))
     }
 
+    /**
+     * Claims the I2C device the SDK's [client] talks to, to talk to it through that client.
+     */
+    @JvmSynthetic
+    internal fun i2c(client: LynxI2cDeviceSynch, bus: Int, speed: LynxI2cDeviceSynch.BusSpeed): I2cPort {
+        require(bus in 0..3) { "I2C buses are 0 to 3, not $bus" }
+        return link.claim(I2cPort(this, bus, client.i2cAddress.get7Bit(), speed, client))
+    }
+
     override fun toString() = name
 }

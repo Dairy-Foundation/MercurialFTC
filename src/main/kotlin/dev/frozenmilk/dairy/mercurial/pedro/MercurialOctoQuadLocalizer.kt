@@ -16,8 +16,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit
  */
 class MercurialOctoQuadLocalizer(hardware: Hardware, config: MercurialOctoQuadConfig) : OdometryLocalizer(
     OctoQuadAdapter(
-        hardware.hub(config.hub.get()),
-        config.bus.get(),
+        hardware.odometryPort(config.name, config.hub, config.bus, OctoQuadAdapter.ADDRESS),
         settings(config),
     ),
     config.globalDistanceUnit.get(),
@@ -56,10 +55,23 @@ class MercurialOctoQuadLocalizer(hardware: Hardware, config: MercurialOctoQuadCo
 
 /**
  * [MercurialOctoQuadLocalizer]'s configuration: Pedro's `OctoQuadConfig`, with the OctoQuad found by
- * its hub and I2C bus.
+ * its configured name, or by its hub and I2C bus.
  */
 class MercurialOctoQuadConfig(config: Configuration<MercurialOctoQuadConfig>) {
+    /**
+     * Its name in the robot configuration, to take it over from the SDK (so Pedro's tuners can use it
+     * too). Leave it empty to find it by [hub] and [bus] instead, with it left out of the configuration.
+     */
+    @JvmField val name: ConfigVar<String> = ConfigVar.of("")
+
+    /**
+     * The hub it's plugged into, without a [name].
+     */
     @JvmField val hub: ConfigVar<String> = ConfigVar.of("Control Hub")
+
+    /**
+     * The I2C bus it's on, without a [name].
+     */
     @JvmField val bus: ConfigVar<Int> = ConfigVar.required()
     @JvmField val xPodDirection: ConfigVar<DcMotorSimple.Direction> = ConfigVar.required()
     @JvmField val yPodDirection: ConfigVar<DcMotorSimple.Direction> = ConfigVar.required()

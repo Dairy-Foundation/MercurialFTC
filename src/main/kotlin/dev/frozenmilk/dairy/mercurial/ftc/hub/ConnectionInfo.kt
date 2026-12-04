@@ -25,6 +25,16 @@ internal object ConnectionInfo {
     }
 
     /**
+     * The number after the last `bus`, or null: an I2C device's bus.
+     */
+    fun bus(info: String?): Int? {
+        if (info === null) return null
+        val at = info.lastIndexOf("bus ")
+        if (at < 0) return null
+        return info.substring(at + 4).trim().takeWhile { it.isDigit() }.toIntOrNull()
+    }
+
+    /**
      * The number after the last `port`, or null.
      */
     fun port(info: String?): Int? {
