@@ -141,7 +141,8 @@ class DashboardLog internal constructor(
                     else -> {}
                 }
             }
-            val _ = layers.removeIf { it.removed }
+            // not removeIf, which throws on Android 7's CopyOnWriteArrayList
+            val _ = layers.removeAll(layers.filter { it.removed })
             for (layer in layers) drawings += layer.drawing
             val lines = messages.toList().takeLast(messageCapacity.coerceIn(0, MAX_MESSAGES))
             bridge.send(DashboardBridge.Packet(values, lines, fieldFrame, drawings))

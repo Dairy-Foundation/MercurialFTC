@@ -93,7 +93,7 @@ class DriverStationLog internal constructor(private val link: DriverStationLink)
      * Shows [key], captioned [caption].
      */
     fun showAs(key: String, caption: String) {
-        val _ = lines.removeIf { it.key == key }
+        val _ = removeLines(key)
         lines.add(Line(key, caption))
         changed = true
     }
@@ -102,8 +102,11 @@ class DriverStationLog internal constructor(private val link: DriverStationLink)
      * Stops showing [key].
      */
     fun hide(key: String) {
-        if (lines.removeIf { it.key == key }) changed = true
+        if (removeLines(key)) changed = true
     }
+
+    // CopyOnWriteArrayList's removeIf throws on Android 7 (the Control Hub's): its iterators can't remove
+    private fun removeLines(key: String) = lines.removeAll(lines.filter { it.key == key })
 
     @get:JvmSynthetic
     internal val backend: LogBackend = Backend()
