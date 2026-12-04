@@ -3,6 +3,7 @@ package dev.frozenmilk.dairy.mercurial.ftc.log
 import dev.frozenmilk.dairy.mercurial.messaging.EventSource
 import dev.frozenmilk.dairy.mercurial.messaging.SignalSource
 import dev.frozenmilk.dairy.mercurial.processes.Adapter
+import dev.frozenmilk.dairy.mercurial.processes.BuildWindow
 import dev.frozenmilk.dairy.mercurial.processes.Host
 import dev.frozenmilk.dairy.mercurial.processes.Reactive
 import dev.frozenmilk.dairy.mercurial.processes.Scope
@@ -32,13 +33,11 @@ import kotlin.math.min
 class Log internal constructor(
     private val info: LogInfo,
     private val time: TimeSource,
-    scope: Scope,
+    private val scope: Scope,
     host: Host,
     driverStationLink: DriverStationLink,
     dashboardBridge: DashboardBridge?,
 ) {
-    private val followers = Followers(scope)
-
     /**
      * The driver station's settings: what it shows, and how.
      */
@@ -49,7 +48,7 @@ class Log internal constructor(
      * FTC Dashboard's settings, and drawing on its field. Does nothing without the dashboard.
      */
     @get:JvmName("dashboard")
-    val dashboard = DashboardLog(dashboardBridge) { source, action -> followers.follow(source, action) }
+    val dashboard = DashboardLog(dashboardBridge) { source, action -> follow(source, action) }
 
     /**
      * Whether messages are also written to the robot log (logcat, and the log files the driver
@@ -142,7 +141,7 @@ class Log internal constructor(
      * (returning null skips one). Call it while building.
      */
     fun <T : Any> put(key: String, source: SignalSource<T>, value: Function<T, Any?>) =
-        followers.follow(source) { v -> value.apply(v)?.let { putValue(key, it) } }
+        follow(source) { v -> value.apply(v)?.let { putValue(key, it) } }
 
     /**
      * Logs each value [source] publishes, which must be loggable. Call it while building.
@@ -154,7 +153,7 @@ class Log internal constructor(
      * (returning null skips one). Call it while building.
      */
     fun <T : Any> put(key: String, source: EventSource<T>, value: Function<T, Any?>) =
-        followers.follow(source) { v -> value.apply(v)?.let { putValue(key, it) } }
+        follow(source) { v -> value.apply(v)?.let { putValue(key, it) } }
 
     private fun record(key: String, type: LogType, value: Any) {
         val existing = types.putIfAbsent(key, type)
@@ -181,21 +180,41 @@ class Log internal constructor(
      * building.
      */
     fun <T : Any> message(source: EventSource<T>, format: Function<T, String>) =
-        followers.follow(source) { message(format.apply(it)) }
+        follow(source) { message(format.apply(it)) }
 
     //
     // processes
     //
 
+    // each source is followed by a reactive of its own, made in the build in progress (or a build
+    // of its own): the opmode's context is built before the program, and a process can only
+    // subscribe while it's being built, so one shared reactive couldn't follow what the program
+    // (or anything built later) asks for
+
+    private fun <T : Any> follow(source: SignalSource<T>, action: Consumer<T>) {
+        val _ = scope.inBuild { SignalFollower(scope, source, action) }
+    }
+
+    private fun <T : Any> follow(source: EventSource<T>, action: Consumer<T>) {
+        val _ = scope.inBuild { EventFollower(scope, source, action) }
+    }
+
     /**
-     * Subscribes to the sources being logged.
+     * Passes [source]'s values to [action].
      */
-    private class Followers(scope: Scope) : Reactive("log", scope) {
-        fun <T : Any> follow(source: SignalSource<T>, action: Consumer<T>) {
+    private class SignalFollower<T : Any>(scope: Scope, source: SignalSource<T>, action: Consumer<T>) :
+        Reactive("log", scope) {
+        init {
             val _ = listen(source) { action.accept(it) }
         }
+    }
 
-        fun <T : Any> follow(source: EventSource<T>, action: Consumer<T>) {
+    /**
+     * Passes [source]'s events to [action].
+     */
+    private class EventFollower<T : Any>(scope: Scope, source: EventSource<T>, action: Consumer<T>) :
+        Reactive("log", scope) {
+        init {
             val _ = listen(source) { action.accept(it) }
         }
     }
@@ -268,3 +287,10 @@ class Log internal constructor(
         const val MAX_DELAY_NANOS = 20_000_000L
     }
 }
+
+/**
+ * Runs [block] in the build open for this scope, or in a build of its own: what it makes starts
+ * with that build.
+ */
+internal fun <T> Scope.inBuild(block: () -> T): T =
+    if (BuildWindow.currentOrNull()?.scope === this) block() else build(block)

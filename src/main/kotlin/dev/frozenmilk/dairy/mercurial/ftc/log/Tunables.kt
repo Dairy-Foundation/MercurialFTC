@@ -24,30 +24,29 @@ class Tunables internal constructor(
     private val scope: Scope,
     private val log: Log,
 ) {
-    private val publisher = Publisher(scope)
-
     /**
      * The value for [key] (like `"Shooter/kP"`), starting at [default]. It can be a boolean, a
      * number, a string or an enum. Call it while building.
      */
     fun <T : Any> value(key: String, default: T): Tunable<T> {
         val cell = registry.cell(key, default)
-        return Tunable(cell, publisher.source(cell))
+        return Tunable(cell, scope.inBuild { Publisher(cell) }.source)
     }
 
     /**
-     * Publishes each tunable's changes in this opmode, and logs them.
+     * Publishes one tunable's changes in this opmode, and logs them. Each is made in the build in
+     * progress (or a build of its own), as the opmode's context is built before the program.
      */
-    private inner class Publisher(scope: Scope) : Reactive("tunables", scope) {
-        fun <T : Any> source(cell: TunableCell<T>): SignalSource<T> {
-            val source = signalSource(cell.key, cell.get())
+    private inner class Publisher<T : Any>(cell: TunableCell<T>) : Reactive("tunable ${cell.key}", scope) {
+        val source: SignalSource<T> = signalSource(cell.key, cell.get())
+
+        init {
             log.putValue(LOG_PREFIX + cell.key, cell.get())
             val stop = cell.listen { value ->
                 sendWork { publish(source, value) }
                 log.putValue(LOG_PREFIX + cell.key, value)
             }
-            val _ = this@Tunables.scope.onClose(stop)
-            return source
+            val _ = scope.onClose(stop)
         }
     }
 
